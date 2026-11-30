@@ -1,0 +1,155 @@
+import os
+import random
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+os.environ["OILTOFLY_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
+
+import pytest
+from fastapi.testclient import TestClient
+
+import game
+import maps
+import server
+
+client = TestClient(server.app)
+
+
+def player(name):
+    r = client.post("/players", json={"username": name, "country": "IL"})
+    assert r.status_code == 201, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def new_game(host, **extra):
+    return client.post("/games", json={"name": "g", **extra}, headers=host).json()["id"]
+
+
+def bot_move(state, pid):
+    """A simple legal move: claim when possible (longest first), otherwise draw."""
+    me = state["players"][str(pid)]
+    if me["offer"]:
+        return {"type": "keep_tickets", "tickets": me["offer"][:2]}
+    if not state["drawn"]:
+        for route in sorted(maps.MAPS[state["map"]]["routes"], key=lambda r: -r["length"]):
+            for color in maps.COLORS:
+                try:
+                    game.route_cost(state, pid, route["id"], color)
+                    return {"type": "claim", "route": route["id"], "color": color}
+                except game.RuleError:
+                    pass
+    if state["deck"] or state["discard"]:
+        return {"type": "draw_deck"}
+    for i, card in enumerate(state["market"]):
+        if card != "wild" or not state["drawn"]:
+            return {"type": "draw_market", "index": i}
+    return {"type": "draw_tickets"} if state["ticket_deck"] else {"type": "pass"}
+
+
+def cards_total(state):
+    return len(state["deck"] + state["discard"] + state["market"]) + sum(
+        len(p["hand"]) for p in state["players"].values())
+
+
+@pytest.mark.parametrize("map_id", list(maps.MAPS))
+@pytest.mark.parametrize("count", [2, 3, 4, 5])
+def test_whole_games_finish_and_nothing_is_lost(count, map_id):
+    for seed in range(10):
+        game.rng = random.Random(seed)
+        ids = list(range(1, count + 1))
+        state = game.new_game(ids, map_id, ("quick", "normal")[seed % 2])
+        for pid in ids:
+            game.apply(state, pid, bot_move(state, pid))
+        for _ in range(3000):
+            if state["phase"] == "finished":
+                break
+            game.apply(state, game.current(state), bot_move(state, game.current(state)))
+            assert cards_total(state) == 86
+        assert state["phase"] == "finished"
+        assert all(p["planes"] >= 0 for p in state["players"].values())
+        assert len(state["results"]) == count
+
+
+@pytest.mark.parametrize("map_id", list(maps.MAPS))
+def test_map_is_consistent(map_id):
+    m = maps.MAPS[map_id]
+    for r in m["routes"]:
+        assert r["a"] in m["cities"] and r["b"] in m["cities"] and r["color"] in maps.COLORS + ["any"]
+    assert set(m["cities"]) == set(m["countries"]) == set(m["labels"])
+    every = [r["id"] for r in m["routes"]]
+    assert len(m["tickets"]) >= 15
+    assert all(game.connected(m["routes"], every, a, b) for a, b, _ in m["tickets"])
+
+
+def test_longest_path():
+    routes = maps.MAPS["world"]["routes"]
+    ids = {(r["a"], r["b"]): r["id"] for r in routes}
+    triangle = [ids["London", "Madrid"], ids["Madrid", "Tel Aviv"], ids["London", "Tel Aviv"]]
+    assert game.longest_path(routes, triangle) == sum(routes[i]["length"] for i in triangle)
+    assert game.longest_path(routes, []) == 0
+
+
+def test_five_player_limit_even_when_joining_at_once():
+    people = [player(f"lim{i}") for i in range(9)]
+    gid = new_game(people[0])
+    with ThreadPoolExecutor(8) as pool:
+        codes = list(pool.map(lambda h: client.post(f"/games/{gid}/join", headers=h).status_code, people[1:]))
+    assert codes.count(200) == 4 and codes.count(409) == 4
+
+
+def test_moves_are_checked_saved_and_private():
+    a, b, outsider = player("alice"), player("bob"), player("eve")
+    gid = new_game(a)
+    url = f"/games/{gid}"
+    client.post(f"{url}/join", headers=b)
+    state = client.post(f"{url}/start", headers=a).json()
+
+    def move(who, **body):
+        version = client.get(url, headers=who).json()["version"]
+        return client.post(f"{url}/moves", json={"version": version, **body}, headers=who)
+
+    assert move(a, type="draw_deck").status_code == 409  # tickets not chosen yet
+    for who in (a, b):
+        offer = client.get(url, headers=who).json()["board"]["me"]["offer"]
+        assert move(who, type="keep_tickets", tickets=[offer[0]["id"]]).status_code == 409
+        assert move(who, type="keep_tickets", tickets=[t["id"] for t in offer]).status_code == 200
+    assert move(b, type="draw_deck").status_code == 409  # not b's turn
+    version = client.get(url, headers=a).json()["version"]
+    body = {"version": version, "type": "draw_deck"}
+    assert client.post(f"{url}/moves", json=body, headers=a).status_code == 200
+    assert client.post(f"{url}/moves", json=body, headers=a).status_code == 409  # resent
+
+    seen = client.get(url, headers=b).json()
+    assert "deck" not in seen["board"] and seen["board"]["revealed"] is None
+    assert len(seen["board"]["me"]["hand"]) == 4
+    assert seen["board"]["stats"][str(state["players"][0]["player_id"])]["cards"] == 5
+    assert client.get(url, headers=outsider).status_code == 403
+    assert client.get(url).status_code == 401
+    assert client.get("/me/games", headers=a).json()[0]["planes"] == maps.planes("world", "normal")
+    assert len(client.get(f"{url}/moves", headers=a).json()) == 3
+
+
+def test_opening_tickets_can_be_chosen_at_the_same_time():
+    a, b = player("same_a"), player("same_b")
+    gid = new_game(a)
+    client.post(f"/games/{gid}/join", headers=b)
+    client.post(f"/games/{gid}/start", headers=a)
+    screens = [(h, client.get(f"/games/{gid}", headers=h).json()) for h in (a, b)]
+    for headers, screen in screens:  # the second one is working from an older version
+        body = {"version": screen["version"], "type": "keep_tickets",
+                "tickets": [t["id"] for t in screen["board"]["me"]["offer"]]}
+        assert client.post(f"/games/{gid}/moves", json=body, headers=headers).status_code == 200
+
+
+def test_host_chooses_the_map():
+    a, b = player("map_a"), player("map_b")
+    assert client.post("/games", json={"name": "g", "map": "mars"}, headers=a).status_code == 422
+    gid = new_game(a, map="asia")
+    client.post(f"/games/{gid}/join", headers=b)
+    choice = {"map": "europe", "length": "quick"}
+    assert client.post(f"/games/{gid}/settings", json=choice, headers=b).status_code == 403
+    assert client.post(f"/games/{gid}/settings", json=choice, headers=a).json()["map"] == "europe"
+    board = client.post(f"/games/{gid}/start", headers=a).json()["board"]
+    assert all(s["planes"] == maps.planes("europe", "quick") for s in board["stats"].values())
+    assert all(t["a"] in maps.MAPS["europe"]["cities"] for t in board["me"]["offer"])
+    assert client.post(f"/games/{gid}/settings", json=choice, headers=a).status_code == 409
