@@ -22,9 +22,9 @@
   svg { width:100%; height:auto; background:#0b1524; border-radius:10px; border:1px solid var(--line) }
   /* zoomable map */
   .mapwrap { position:relative; margin-bottom:12px; touch-action:pan-x pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
-  .mapwrap svg { display:block }
+  .mapwrap svg { display:block; background:#0d2138 }
   .mapwrap.zoomed { touch-action:none; cursor:grab }
-  .zoombar { position:absolute; right:8px; bottom:8px; display:flex; gap:6px }
+  .zoombar { position:absolute; right:8px; top:8px; display:flex; gap:6px }
   .zoombar button { min-width:38px; height:36px; background:#18283fe6; font-weight:700 }
   @media (max-width:900px) { .zoombar { position:static; justify-content:flex-end; margin-top:6px } }
   .route { cursor:pointer } .route:hover .barrel path { stroke:#fff }
@@ -169,8 +169,9 @@ function handOfCards(hand) {
 
 function preview(key) {
   const m = catalog.maps[key];
-  return el("svg:svg", {viewBox:"0 0 1200 920"},
-    m.routes.filter(r => !m.wrap || Math.abs(m.cities[r.a][0] - m.cities[r.b][0]) <= 600).map(r =>
+  return el("svg:svg", {viewBox:`0 0 ${m.size[0]} ${m.size[1]}`, style:"height:90px"},
+    el("svg:path", {d:m.land, fill:"#3f6b58"}),
+    m.routes.filter(r => r.lines.length === 1).map(r =>
       el("svg:line", {x1:m.cities[r.a][0], y1:m.cities[r.a][1], x2:m.cities[r.b][0], y2:m.cities[r.b][1], stroke:"#5a7bab", "stroke-width":7})),
     Object.values(m.cities).map(([x, y]) => el("svg:circle", {cx:x, cy:y, r:18, fill:"#ffb020"})));
 }
@@ -224,11 +225,12 @@ function flightTicket(t, {tag = "div", extra = null, stamp = null, on = false} =
 }
 
 // ---------------- map zoom: mouse wheel, pinch, drag and buttons
-const MAP_W = 1200, MAP_H = 920, MAX_ZOOM = 5;
+const MAX_ZOOM = 6;
 let zoom = {x:0, y:0, scale:1}, zoomFor = null, dragged = false, lastTouch = null;
 const touches = new Map();
 
 function applyZoom() {
+  const [MAP_W, MAP_H] = map.size;
   const w = MAP_W / zoom.scale, h = MAP_H / zoom.scale;
   zoom.x = Math.min(Math.max(zoom.x, 0), MAP_W - w);
   zoom.y = Math.min(Math.max(zoom.y, 0), MAP_H - h);
@@ -242,7 +244,7 @@ function applyZoom() {
 function zoomAt(factor, clientX, clientY) {
   const svg = document.querySelector(".mapwrap > svg");
   if (!svg) return;
-  const box = svg.getBoundingClientRect();
+  const box = svg.getBoundingClientRect(), [MAP_W, MAP_H] = map.size;
   const fx = clientX === undefined ? .5 : (clientX - box.left) / box.width;
   const fy = clientY === undefined ? .5 : (clientY - box.top) / box.height;
   const px = zoom.x + fx * MAP_W / zoom.scale, py = zoom.y + fy * MAP_H / zoom.scale;
@@ -300,7 +302,7 @@ addEventListener("pointermove", e => {
 function pan(dx, dy) {
   const svg = document.querySelector(".mapwrap > svg");
   if (!svg) return;
-  const perPixel = MAP_W / zoom.scale / svg.getBoundingClientRect().width;
+  const perPixel = map.size[0] / zoom.scale / svg.getBoundingClientRect().width;
   zoom.x -= dx * perPixel; zoom.y -= dy * perPixel;
   applyZoom();
 }
@@ -338,69 +340,55 @@ async function lobby() {
 
 // One upright oil barrel, centred on (x, y).
 function barrel(x, y, fill, edge) {
-  return el("svg:g", {class:"barrel", transform:`translate(${x} ${y}) scale(1.2)`},
+  return el("svg:g", {class:"barrel", transform:`translate(${x} ${y})`},
     el("svg:path", {d:"M-6 -8 Q0 -11 6 -8 Q9 0 6 8 Q0 11 -6 8 Q-9 0 -6 -8 Z", fill, stroke:edge, "stroke-width":1.6}),
     el("svg:path", {d:"M-7.2 -3.5 Q0 -1.5 7.2 -3.5 M-7.2 3.5 Q0 5.5 7.2 3.5", fill:"none", stroke:edge, "stroke-width":1.3}));
 }
 
-function labelBox(name) {
-  const [x, y] = map.cities[name], side = map.labels[name];
-  const width = Math.max(name.length * 8.4, map.countries[name].length * 9) + 12;
-  const left = side === "left" ? x - width - 11 : side === "right" ? x + 11 : x - width/2;
-  const top = side === "top" ? y - 46 : side === "bottom" ? y + 11 : y - 17;
-  return {left, top, width, height:35};
-}
-
-// Spread n barrels along the parts of a route that no name tag covers.
-function barrelSpots(path, n) {
-  const boxes = Object.keys(map.cities).map(labelBox), total = path.getTotalLength();
-  let free = [];
-  for (const [mx, my, end] of [[8,11,20], [5,7,16], [0,0,14]]) {   // relax the margins if space is tight
-    free = [];
-    for (let s = end; s <= total - end; s += 2) {
-      const p = path.getPointAtLength(s);
-      if (!boxes.some(b => p.x > b.left - mx && p.x < b.left + b.width + mx && p.y > b.top - my && p.y < b.top + b.height + my)) free.push(p);
-    }
-    if (free.length * 2 >= n * 20) break;
+// A smooth line through all the points.
+function smooth(points) {
+  let d = `M${points[0]}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const [a, b, c, e] = [points[i - 1] ?? points[i], points[i], points[i + 1], points[i + 2] ?? points[i + 1]];
+    d += `C${b[0] + (c[0] - a[0]) / 6} ${b[1] + (c[1] - a[1]) / 6} ${c[0] - (e[0] - b[0]) / 6} ${c[1] - (e[1] - b[1]) / 6} ${c}`;
   }
-  return Array.from({length:n}, (_, i) => free[Math.floor((i + .5) * free.length / n)]).filter(Boolean);
+  return d;
 }
 
+// Barrel positions are worked out in advance (maps.json) so that no two ever touch.
 function drawRoute(r, board) {
-  const [ax, ay] = map.cities[r.a], [bx, by] = map.cities[r.b];
   const owner = board.owners[r.id], taken = owner !== undefined, chosen = picked === r.id;
-  // Very long routes go round the edge of the map, like crossing the Pacific.
-  const shift = !map.wrap ? 0 : bx - ax > 600 ? -1200 : ax - bx > 600 ? 1200 : 0;
-  const lines = shift ? [[ax,ay,bx+shift,by],[ax-shift,ay,bx,by]] : [[ax,ay,bx,by]];
   const g = el("svg:g", {class:"route", "data-id":r.id, onclick: () => { picked = r.id; render(); }},
     el("svg:title", {}, `${r.a} - ${r.b}: ${r.length} barrels, ${r.color === "any" ? "any one color" : r.color}`));
   const fill = taken ? seatColor(owner) : r.color === "any" ? "#0b1524" : FUEL[r.color];
-  const edge = chosen || taken ? "#fff" : r.color === "any" ? "#c3cedd" : r.color === "black" ? "#aab4c4" : "#050a12";
-  for (const [x1,y1,x2,y2] of lines) {
-    const d = Math.hypot(x2-x1, y2-y1);
-    const cx = (x1+x2)/2 - (y2-y1)/d*r.bend, cy = (y1+y2)/2 + (x2-x1)/d*r.bend;
-    const curve = `M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}`;
-    const path = el("svg:path", {d:curve, fill:"none",
-      stroke: chosen ? "#ffb020" : taken ? seatColor(owner) : r.color === "any" ? "#8b96a8" : FUEL[r.color],
-      "stroke-width": chosen || taken ? 6 : 3, opacity: chosen || taken ? 1 : .45});
-    g.append(el("svg:path", {d:curve, fill:"none", stroke:"transparent", "stroke-width":18}), path);
-    for (const p of barrelSpots(path, r.length)) g.append(barrel(p.x, p.y, fill, edge));
+  const edge = chosen || taken ? "#fff" : r.color === "any" ? "#e3ecfa" : r.color === "black" ? "#d3dbe8" : "#050a12";
+  for (const line of r.lines) {
+    const curve = smooth(line);
+    g.append(el("svg:path", {d:curve, fill:"none", stroke:"transparent", "stroke-width":16}),
+      el("svg:path", {d:curve, fill:"none",
+        stroke: chosen ? "#ffb020" : taken ? seatColor(owner) : r.color === "any" ? "#aab6c8" : FUEL[r.color],
+        "stroke-width": chosen || taken ? 5 : 2, opacity: chosen || taken ? 1 : .55}));
   }
+  for (const [x, y] of r.spots) g.append(barrel(x, y, fill, edge));
   return g;
 }
 
 function drawMap(board) {
-  const svg = el("svg:svg", {viewBox:"0 0 1200 920", role:"img", "aria-label":"Route map"});
+  const [W, H] = map.size;
+  const svg = el("svg:svg", {viewBox:`0 0 ${W} ${H}`, role:"img", "aria-label":"Route map",
+      style:`max-width:calc(88vh * ${W / H});margin:0 auto`},
+    el("svg:path", {class:"land", d:map.land, fill:"#2c4a3e", stroke:"#6f9482", "stroke-width":.8, "fill-rule":"evenodd"}));
   const wanted = new Set(board.me.tickets.concat(board.me.offer).flatMap(t => [t.a, t.b]));
   for (const r of map.routes) svg.append(drawRoute(r, board));
   for (const [name, [x, y]] of Object.entries(map.cities)) {
     const country = map.countries[name], mine = wanted.has(name);
-    const {left, top, width} = labelBox(name), mid = left + width/2;
+    const [lx, ly, width] = map.labels[name];
     svg.append(el("svg:g", {class:"city", "pointer-events":"none"},
-      el("svg:circle", {cx:x, cy:y, r:mine ? 9 : 7, fill:mine ? "#ffb020" : "#fff", stroke:"#0b1524", "stroke-width":2}),
-      el("svg:rect", {x:left, y:top, width, height:35, rx:7, fill:mine ? "#ffb020" : "#f4f7fb", stroke:"#0b1524", "stroke-width":1.5}),
-      el("svg:text", {x:mid, y:top + 16, "text-anchor":"middle", fill:"#0b1524", "font-size":14, "font-weight":900}, country),
-      el("svg:text", {x:mid, y:top + 30, "text-anchor":"middle", fill:"#33445e", "font-size":13, "font-weight":700}, name)));
+      Math.hypot(lx - x, ly - y) > 36 ? el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#fff", "stroke-width":1}) : null,
+      el("svg:circle", {cx:x, cy:y, r:mine ? 7 : 5.5, fill:mine ? "#ffb020" : "#fff", stroke:"#0b1524", "stroke-width":2}),
+      el("svg:rect", {x:lx - width/2, y:ly - 14, width, height:28, rx:6, fill:mine ? "#ffb020" : "#f4f7fb", stroke:"#0b1524", "stroke-width":1.2}),
+      el("svg:text", {x:lx, y:ly - 2, "text-anchor":"middle", fill:"#0b1524", "font-size":11.5, "font-weight":900}, country),
+      el("svg:text", {x:lx, y:ly + 10, "text-anchor":"middle", fill:"#33445e", "font-size":11, "font-weight":700}, name)));
   }
   return svg;
 }
