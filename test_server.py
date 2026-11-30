@@ -1,22 +1,28 @@
 import os
 import random
+import secrets
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 os.environ["OILTOFLY_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ["RATE_PER_SECOND"] = os.environ["RATE_BURST"] = os.environ["SIGNUPS_PER_HOUR"] = "100000"
 
 import pytest
 from fastapi.testclient import TestClient
 
 import game
+import limits
 import maps
 import server
 
 client = TestClient(server.app)
 
 
+RUN = secrets.token_hex(3)
+
+
 def player(name):
-    r = client.post("/players", json={"username": name, "country": "IL"})
+    r = client.post("/players", json={"username": f"{name}_{RUN}", "country": "IL"})
     assert r.status_code == 201, r.text
     return {"Authorization": f"Bearer {r.json()['token']}"}
 
@@ -153,3 +159,21 @@ def test_host_chooses_the_map():
     assert all(s["planes"] == maps.planes("europe", "quick") for s in board["stats"].values())
     assert all(t["a"] in maps.MAPS["europe"]["cities"] for t in board["me"]["offer"])
     assert client.post(f"/games/{gid}/settings", json=choice, headers=a).status_code == 409
+
+
+def test_health_stamp_and_rate_limits(monkeypatch):
+    assert client.get("/healthz").status_code == 200 and client.get("/readyz").status_code == 200
+    a, b = player("stamp_a"), player("stamp_b")
+    gid = new_game(a)
+    first = client.get(f"/games/{gid}/stamp", headers=a).json()
+    client.post(f"/games/{gid}/join", headers=b)
+    assert client.get(f"/games/{gid}/stamp", headers=a).json() != first
+    assert client.post("/players", json={"username": f"STAMP_A_{RUN}"}).status_code == 409
+    assert client.get("/games/99999999999", headers=a).status_code == 404
+    monkeypatch.setattr(limits, "requests", limits.Bucket(0.001, 2))
+    assert [client.get("/maps").status_code for _ in range(3)] == [200, 200, 429]
+    assert client.get("/healthz").status_code == 200
+    monkeypatch.setattr(limits, "requests", limits.Bucket(1000, 1000))
+    monkeypatch.setattr(limits, "signups", limits.Bucket(0.001, 1))
+    codes = [client.post("/players", json={"username": f"s{i}_{RUN}"}).status_code for i in range(2)]
+    assert codes == [201, 429]

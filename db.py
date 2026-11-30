@@ -1,0 +1,106 @@
+"""Database access: PostgreSQL when DATABASE_URL is set, otherwise a local SQLite file."""
+import atexit
+import os
+import sqlite3
+from contextlib import contextmanager
+
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+SQLITE_PATH = os.getenv("OILTOFLY_DB", "oiltofly_v4.db")
+IS_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+
+if IS_POSTGRES:
+    import psycopg
+    from psycopg.rows import dict_row
+    from psycopg_pool import ConnectionPool
+
+    IntegrityError = psycopg.IntegrityError
+else:
+    IntegrityError = sqlite3.IntegrityError
+
+SCHEMA = [
+    """CREATE TABLE IF NOT EXISTS players (
+  id {id}, username TEXT NOT NULL, country TEXT, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL)""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS players_name ON players (lower(username))",
+    """CREATE TABLE IF NOT EXISTS games (
+  id {id}, name TEXT NOT NULL, host_id INTEGER NOT NULL REFERENCES players(id),
+  status TEXT NOT NULL DEFAULT 'waiting', max_players INTEGER NOT NULL CHECK (max_players BETWEEN 2 AND 5),
+  map TEXT NOT NULL, length TEXT NOT NULL, state TEXT, version INTEGER NOT NULL DEFAULT 0,
+  winner_id INTEGER REFERENCES players(id), created_at TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS games_status ON games (status, id)",
+    """CREATE TABLE IF NOT EXISTS participants (
+  game_id INTEGER NOT NULL REFERENCES games(id), player_id INTEGER NOT NULL REFERENCES players(id),
+  seat INTEGER NOT NULL, score INTEGER NOT NULL DEFAULT 0, planes INTEGER NOT NULL DEFAULT 0,
+  routes TEXT NOT NULL DEFAULT '[]', cards TEXT NOT NULL DEFAULT '[]', tickets TEXT NOT NULL DEFAULT '[]',
+  PRIMARY KEY (game_id, player_id), UNIQUE (game_id, seat))""",
+    "CREATE INDEX IF NOT EXISTS participants_player ON participants (player_id)",
+    """CREATE TABLE IF NOT EXISTS moves (
+  game_id INTEGER NOT NULL REFERENCES games(id), move_number INTEGER NOT NULL,
+  player_id INTEGER NOT NULL REFERENCES players(id), description TEXT NOT NULL,
+  score_after INTEGER NOT NULL, planes_after INTEGER NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (game_id, move_number))""",
+]
+
+_pool = None
+
+
+def pool():
+    global _pool
+    if _pool is None:
+        _pool = ConnectionPool(DATABASE_URL, min_size=1, max_size=int(os.getenv("DB_POOL_SIZE", "10")),
+                               kwargs={"row_factory": dict_row}, check=ConnectionPool.check_connection,
+                               timeout=10, open=True)
+        atexit.register(_pool.close)
+    return _pool
+
+
+class Connection:
+    """Gives both databases the same small interface. SQL is written with ? placeholders."""
+
+    def __init__(self, raw):
+        self.raw = raw
+
+    def execute(self, sql, params=()):
+        return self.raw.execute(sql.replace("?", "%s") if IS_POSTGRES else sql, params)
+
+    def one(self, sql, params=()):
+        return self.execute(sql, params).fetchone()
+
+    def all(self, sql, params=()):
+        return self.execute(sql, params).fetchall()
+
+
+@contextmanager
+def transaction(write=False):
+    if IS_POSTGRES:
+        with pool().connection() as raw:  # commits on success, rolls back on error
+            if not write:  # every query in one read sees the same moment
+                raw.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            yield Connection(raw)
+        return
+    raw = sqlite3.connect(SQLITE_PATH, timeout=10, isolation_level=None)
+    raw.row_factory = sqlite3.Row
+    raw.execute("PRAGMA foreign_keys = ON")
+    try:
+        # IMMEDIATE locks before reading, so two requests can't take the same seat or turn.
+        raw.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield Connection(raw)
+        raw.execute("COMMIT")
+    except BaseException:
+        if raw.in_transaction:
+            raw.execute("ROLLBACK")
+        raise
+    finally:
+        raw.close()
+
+
+def init():
+    if not IS_POSTGRES:
+        raw = sqlite3.connect(SQLITE_PATH)
+        raw.execute("PRAGMA journal_mode = WAL")
+        raw.close()
+    id_type = "SERIAL PRIMARY KEY" if IS_POSTGRES else "INTEGER PRIMARY KEY"
+    with transaction(write=True) as con:
+        if IS_POSTGRES:  # several server copies may start at the same moment
+            con.execute("SELECT pg_advisory_xact_lock(724001)")
+        for statement in SCHEMA:
+            con.execute(statement.format(id=id_type))

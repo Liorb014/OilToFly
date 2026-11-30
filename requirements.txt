@@ -1,2 +1,6 @@
-fastapi
-uvicorn
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+pydantic==2.13.5
+psycopg[binary,pool]==3.3.9
+gunicorn==27.0.1
+uvicorn-worker==0.4.0

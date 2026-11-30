@@ -1,45 +1,48 @@
 """OilToFly game server: accounts, lobby and saved games. Rules live in game.py."""
 import hashlib
 import json
-import os
 import secrets
-import sqlite3
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+import db
 import game as rules
+import limits
 import maps
 
-DB_PATH = os.getenv("OILTOFLY_DB", "oiltofly_v3.db")
 MIN_PLAYERS, MAX_PLAYERS = 2, 5
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS players (
-  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  country TEXT, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS games (
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL, host_id INTEGER NOT NULL REFERENCES players(id),
-  status TEXT NOT NULL DEFAULT 'waiting', max_players INTEGER NOT NULL CHECK (max_players BETWEEN 2 AND 5),
-  map TEXT NOT NULL, length TEXT NOT NULL, state TEXT, version INTEGER NOT NULL DEFAULT 0,
-  winner_id INTEGER REFERENCES players(id), created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS participants (
-  game_id INTEGER NOT NULL REFERENCES games(id), player_id INTEGER NOT NULL REFERENCES players(id),
-  seat INTEGER NOT NULL, score INTEGER NOT NULL DEFAULT 0, planes INTEGER NOT NULL DEFAULT 0,
-  routes TEXT NOT NULL DEFAULT '[]', cards TEXT NOT NULL DEFAULT '[]', tickets TEXT NOT NULL DEFAULT '[]',
-  PRIMARY KEY (game_id, player_id), UNIQUE (game_id, seat));
-CREATE TABLE IF NOT EXISTS moves (
-  game_id INTEGER NOT NULL REFERENCES games(id), move_number INTEGER NOT NULL,
-  player_id INTEGER NOT NULL REFERENCES players(id), description TEXT NOT NULL,
-  score_after INTEGER NOT NULL, planes_after INTEGER NOT NULL, created_at TEXT NOT NULL,
-  PRIMARY KEY (game_id, move_number));
-"""
-
+db.init()
 app = FastAPI(title="OilToFly game server")
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+
+def address(request):
+    return request.client.host if request.client else "unknown"
+
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    if request.url.path not in ("/healthz", "/readyz") and not limits.requests.allow(address(request)):
+        return JSONResponse({"detail": "Too many requests, slow down"}, status_code=429, headers={"Retry-After": "2"})
+    return await call_next(request)
+
+
+@app.get("/healthz")
+def alive():
+    return {"ok": True}
+
+
+@app.get("/readyz")
+def ready():
+    with db.transaction() as con:
+        con.one("SELECT 1")
+    return {"ok": True}
 
 
 def now():
@@ -48,34 +51,6 @@ def now():
 
 def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
-
-
-@contextmanager
-def db(write=False):
-    con = sqlite3.connect(DB_PATH, timeout=10, isolation_level=None)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys = ON")
-    try:
-        # IMMEDIATE locks before reading, so two requests can't take the same seat or turn.
-        con.execute("BEGIN IMMEDIATE" if write else "BEGIN")
-        yield con
-        con.execute("COMMIT")
-    except BaseException:
-        if con.in_transaction:
-            con.execute("ROLLBACK")
-        raise
-    finally:
-        con.close()
-
-
-def init_db():
-    con = sqlite3.connect(DB_PATH)
-    con.execute("PRAGMA journal_mode = WAL")
-    con.executescript(SCHEMA)
-    con.close()
-
-
-init_db()
 
 
 class NewPlayer(BaseModel):
@@ -106,9 +81,8 @@ class Move(BaseModel):
 
 def current_player(authorization: str = Header("")):
     token = authorization.removeprefix("Bearer ").strip()
-    with db() as con:
-        row = con.execute("SELECT id, username, country FROM players WHERE token_hash = ?",
-                          (digest(token),)).fetchone()
+    with db.transaction() as con:
+        row = con.one("SELECT id, username, country FROM players WHERE token_hash = ?", (digest(token),))
     if not row:
         raise HTTPException(401, "Missing or invalid token")
     return dict(row)
@@ -119,8 +93,12 @@ def check_settings(body):
         raise HTTPException(422, "Unknown map or game length")
 
 
-def find_game(con, game_id):
-    game = con.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
+def find_game(con, game_id, lock=False):
+    if not 0 < game_id < 2**31:
+        raise HTTPException(404, "Game not found")
+    # PostgreSQL: hold the game row until the change is saved. SQLite already locks the whole write.
+    suffix = " FOR UPDATE" if lock and db.IS_POSTGRES else ""
+    game = con.one("SELECT * FROM games WHERE id = ?" + suffix, (game_id,))
     if not game:
         raise HTTPException(404, "Game not found")
     return game
@@ -179,20 +157,22 @@ def whoami(me=Depends(current_player)):
 
 
 @app.post("/players", status_code=201)
-def register(body: NewPlayer):
+def register(body: NewPlayer, request: Request):
+    if not limits.signups.allow(address(request)):
+        raise HTTPException(429, "Too many new accounts from this network, try later")
     token = secrets.token_urlsafe(32)
     try:
-        with db(write=True) as con:
-            pid = con.execute("INSERT INTO players (username, country, token_hash, created_at) VALUES (?,?,?,?)",
-                              (body.username, body.country, digest(token), now())).lastrowid
-    except sqlite3.IntegrityError:
+        with db.transaction(write=True) as con:
+            pid = con.one("INSERT INTO players (username, country, token_hash, created_at) VALUES (?,?,?,?) RETURNING id",
+                          (body.username, body.country, digest(token), now()))["id"]
+    except db.IntegrityError:
         raise HTTPException(409, "Username already taken")
     return {"player_id": pid, "username": body.username, "token": token}
 
 
 @app.get("/me/games")
 def my_games(me=Depends(current_player)):
-    with db() as con:
+    with db.transaction() as con:
         rows = con.execute("""SELECT g.id, g.name, g.status, p.score, p.planes, g.winner_id FROM participants p
             JOIN games g ON g.id = p.game_id WHERE p.player_id = ? ORDER BY g.id DESC""", (me["id"],)).fetchall()
     return [dict(r) for r in rows]
@@ -201,30 +181,30 @@ def my_games(me=Depends(current_player)):
 @app.post("/games", status_code=201)
 def create_game(body: NewGame, me=Depends(current_player)):
     check_settings(body)
-    with db(write=True) as con:
-        gid = con.execute(
-            "INSERT INTO games (name, host_id, max_players, map, length, created_at) VALUES (?,?,?,?,?,?)",
-            (body.name, me["id"], body.max_players, body.map, body.length, now())).lastrowid
+    with db.transaction(write=True) as con:
+        gid = con.one(
+            "INSERT INTO games (name, host_id, max_players, map, length, created_at) VALUES (?,?,?,?,?,?) RETURNING id",
+            (body.name, me["id"], body.max_players, body.map, body.length, now()))["id"]
         con.execute("INSERT INTO participants (game_id, player_id, seat) VALUES (?,?,0)", (gid, me["id"]))
         return view(con, gid, me["id"])
 
 
 @app.get("/games")
 def open_games(me=Depends(current_player)):
-    with db() as con:
+    with db.transaction() as con:
         rows = con.execute("""SELECT g.id, g.name, g.map, g.length, g.max_players, COUNT(p.player_id) AS players
             FROM games g JOIN participants p ON p.game_id = g.id WHERE g.status = 'waiting'
-            GROUP BY g.id HAVING players < g.max_players ORDER BY g.id DESC LIMIT 100""").fetchall()
+            GROUP BY g.id HAVING COUNT(p.player_id) < g.max_players ORDER BY g.id DESC LIMIT 100""").fetchall()
     return [dict(r) for r in rows]
 
 
 @app.post("/games/{game_id}/join")
 def join(game_id: int, me=Depends(current_player)):
-    with db(write=True) as con:
-        game = find_game(con, game_id)
+    with db.transaction(write=True) as con:
+        game = find_game(con, game_id, lock=True)
         if game["status"] != "waiting":
             raise HTTPException(409, "Game already started")
-        ids = [r[0] for r in con.execute("SELECT player_id FROM participants WHERE game_id = ?", (game_id,))]
+        ids = [r["player_id"] for r in con.execute("SELECT player_id FROM participants WHERE game_id = ?", (game_id,))]
         if me["id"] in ids:
             raise HTTPException(409, "You already joined")
         if len(ids) >= game["max_players"]:
@@ -237,8 +217,8 @@ def join(game_id: int, me=Depends(current_player)):
 @app.post("/games/{game_id}/settings")
 def change_settings(game_id: int, body: Settings, me=Depends(current_player)):
     check_settings(body)
-    with db(write=True) as con:
-        game = find_game(con, game_id)
+    with db.transaction(write=True) as con:
+        game = find_game(con, game_id, lock=True)
         if game["host_id"] != me["id"]:
             raise HTTPException(403, "Only the host can change the map")
         if game["status"] != "waiting":
@@ -249,13 +229,13 @@ def change_settings(game_id: int, body: Settings, me=Depends(current_player)):
 
 @app.post("/games/{game_id}/start")
 def start(game_id: int, me=Depends(current_player)):
-    with db(write=True) as con:
-        game = find_game(con, game_id)
+    with db.transaction(write=True) as con:
+        game = find_game(con, game_id, lock=True)
         if game["host_id"] != me["id"]:
             raise HTTPException(403, "Only the host can start the game")
         if game["status"] != "waiting":
             raise HTTPException(409, "Game already started")
-        ids = [r[0] for r in con.execute(
+        ids = [r["player_id"] for r in con.execute(
             "SELECT player_id FROM participants WHERE game_id = ? ORDER BY seat", (game_id,))]
         if len(ids) < MIN_PLAYERS:
             raise HTTPException(409, f"Need at least {MIN_PLAYERS} players")
@@ -263,9 +243,19 @@ def start(game_id: int, me=Depends(current_player)):
         return view(con, game_id, me["id"])
 
 
+@app.get("/games/{game_id}/stamp")
+def stamp(game_id: int, me=Depends(current_player)):
+    """A tiny fingerprint that clients poll; they fetch the whole game only when it changes."""
+    with db.transaction() as con:
+        game = find_game(con, game_id)
+        require_member(con, game_id, me["id"])
+        count = con.one("SELECT COUNT(*) AS n FROM participants WHERE game_id = ?", (game_id,))["n"]
+    return {"stamp": f"{game['version']}.{count}.{game['status']}.{game['map']}.{game['length']}"}
+
+
 @app.get("/games/{game_id}")
 def get_game(game_id: int, me=Depends(current_player)):
-    with db() as con:
+    with db.transaction() as con:
         find_game(con, game_id)
         require_member(con, game_id, me["id"])
         return view(con, game_id, me["id"])
@@ -273,8 +263,8 @@ def get_game(game_id: int, me=Depends(current_player)):
 
 @app.post("/games/{game_id}/moves")
 def play_move(game_id: int, body: Move, me=Depends(current_player)):
-    with db(write=True) as con:
-        row = find_game(con, game_id)
+    with db.transaction(write=True) as con:
+        row = find_game(con, game_id, lock=True)
         require_member(con, game_id, me["id"])
         if row["status"] != "active":
             raise HTTPException(409, "Game is not active")
@@ -296,7 +286,7 @@ def play_move(game_id: int, body: Move, me=Depends(current_player)):
 
 @app.get("/games/{game_id}/moves")
 def history(game_id: int, me=Depends(current_player)):
-    with db() as con:
+    with db.transaction() as con:
         find_game(con, game_id)
         require_member(con, game_id, me["id"])
         return [dict(r) for r in con.execute(

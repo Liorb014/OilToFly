@@ -9,6 +9,8 @@ Online board game for 2-5 players, inspired by Ticket to Ride, with its own map 
 Open http://localhost:8000. To play alone as two people, use a second browser or a private window.
 To let others on your Wi-Fi join, add `--host 0.0.0.0` and give them `http://<your-computer-ip>:8000`.
 
+To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose or Kubernetes).
+
 ## Rules (proposed defaults, change as you like)
 - Choose a map (World, Europe, Asia, Africa, North America, South America) and a Quick or Normal game.
   The host can change both until the game starts.
@@ -28,10 +30,10 @@ To let others on your Wi-Fi join, add `--host 0.0.0.0` and give them `http://<yo
 ## Files
 - `game.py` rules (numbers such as PLANES and POINTS are at the top)
 - `maps.json` all maps: cities, routes, tickets, planes (`maps.py` loads it)
-- `server.py` accounts, lobby, saving
+- `server.py` accounts, lobby; `db.py` saving (SQLite locally, PostgreSQL online); `limits.py` abuse limits
 - `static/index.html` game screen
 
-## What is saved (SQLite file `oiltofly_v3.db`)
+## What is saved (SQLite file `oiltofly_v4.db`)
 - The full game, so it survives a server restart.
 - Per participant: score, planes left, claimed routes, cards, tickets.
 - Every move, with score and planes after it.
@@ -45,4 +47,4 @@ The server checks every move, and never sends one player's cards or tickets to a
 - No passwords: your login lives in the browser you signed up in.
 - A player who leaves stalls the game (no turn timer).
 - No chat, sounds or computer opponents.
-- Going public needs hosting with HTTPS, rate limiting and a persistent disk for the database.
+- See the known limits in DEPLOY.md before inviting a crowd.
