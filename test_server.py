@@ -1,5 +1,6 @@
 from itertools import combinations
 import heapq
+import math
 import os
 import random
 import secrets
@@ -138,12 +139,43 @@ def test_every_ticket_pays_its_distance_from_either_end(map_id):
             assert result["route_points"] == sum(game.POINTS[m["routes"][i]["length"]] for i in path)
 
 
-def test_signs_and_continent_names_never_touch():
-    for key, m in maps.MAPS.items():
-        boxes = [(x, y, w, 44) for x, y, w in m["labels"].values()]
-        boxes += [(x, y, len(name) * 27 + 16, 44) for name, x, y in m["areas"]]
-        for p, q in combinations(boxes, 2):
-            assert abs(p[0] - q[0]) >= (p[2] + q[2]) / 2 + 8 or abs(p[1] - q[1]) >= (p[3] + q[3]) / 2 + 8, (key, p, q)
+def line_enters(p, q, box, pad):
+    """Does the line from p to q come within pad of the box (left, top, right, bottom)?"""
+    steps = max(2, int(math.dist(p, q) / 2))
+    return any(box[0] - pad < p[0] + (q[0] - p[0]) * i / steps < box[2] + pad
+               and box[1] - pad < p[1] + (q[1] - p[1]) * i / steps < box[3] + pad for i in range(steps + 1))
+
+
+def gap_to(point, box):
+    return math.dist(point, (max(box[0], min(point[0], box[2])), max(box[1], min(point[1], box[3]))))
+
+
+def near(a, b, pad):
+    return a[0] < b[2] + pad and b[0] < a[2] + pad and a[1] < b[3] + pad and b[1] < a[3] + pad
+
+
+@pytest.mark.parametrize("map_id", list(maps.MAPS))
+def test_nothing_on_the_map_touches(map_id):
+    m = maps.MAPS[map_id]
+    signs = [(x - w / 2, y - 22, x + w / 2, y + 22) for x, y, w in m["labels"].values()]
+    signs += [(x - len(t) * 13.5 - 8, y - 22, x + len(t) * 13.5 + 8, y + 22) for t, x, y in m["areas"]]
+    lines = [(r["id"], p, q) for r in m["routes"] for p, q in zip(r["lines"][0], r["lines"][0][1:])]
+    barrels = [(r["id"], (x - 14, y - 17, x + 14, y + 17)) for r in m["routes"] for x, y, _ in r["spots"]]
+    for a, b in combinations(signs, 2):
+        assert not near(a, b, 6), ("name and name", a, b)
+    for box in signs:
+        assert not any(line_enters(p, q, box, 12) for _, p, q in lines), ("name and line", box)
+        assert not any(near(box, barrel, 4) for _, barrel in barrels), ("name and barrel", box)
+        assert all(gap_to(city, box) >= 17 for city in m["cities"].values()), ("name and city dot", box)
+    for (_, a), (_, b) in combinations(barrels, 2):
+        assert math.hypot((a[0] - b[0]) / 28, (a[1] - b[1]) / 34) >= 1, ("barrel and barrel", a, b)
+    for route_id, barrel in barrels:
+        assert not any(i != route_id and line_enters(p, q, barrel, 5) for i, p, q in lines), ("barrel and line", route_id)
+        assert all(gap_to(city, barrel) >= 13 for city in m["cities"].values()), ("barrel and city dot", route_id)
+    for route in m["routes"]:
+        for name, city in m["cities"].items():
+            if name not in (route["a"], route["b"]):
+                assert not any(i == route["id"] and line_enters(p, q, (*city, *city), 20) for i, p, q in lines), (name, route["id"])
 
 
 def test_longest_path():

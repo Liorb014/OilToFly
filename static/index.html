@@ -42,7 +42,7 @@
   .route.chosen .pop { animation:hop .8s ease-in-out infinite alternate }
   @keyframes hop { from { transform:scale(1) } to { transform:scale(1.16) } }
   .wanted-ring { animation:ring 1.4s ease-out infinite }
-  @keyframes ring { from { transform:scale(.8); opacity:1 } to { transform:scale(1.9); opacity:0 } }
+  @keyframes ring { from { transform:scale(1); opacity:1 } to { transform:scale(1.3); opacity:.15 } }
   .city text { font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif }
   @media (prefers-reduced-motion:reduce) { .route.chosen .pop, .wanted-ring { animation:none } .route .pop { transition:none } }
   /* playing cards */
@@ -869,7 +869,7 @@ function citySign(name, [x, y], mine) {
     away > 20 ? [el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#2b1d0e", "stroke-width":6, "stroke-linecap":"round"}),
       el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#ffe9a8", "stroke-width":2.5})] : null,
     mine ? el("svg:g", {transform:`translate(${x} ${y})`},
-      el("svg:circle", {class:"wanted-ring", r:13, fill:"none", stroke:"#ff9d00", "stroke-width":4})) : null,
+      el("svg:circle", {class:"wanted-ring", r:12, fill:"none", stroke:"#ff9d00", "stroke-width":3.5})) : null,
     el("svg:circle", {cx:x, cy:y, r:11, fill:"#fff", stroke:"#2b1d0e", "stroke-width":3}),
     el("svg:circle", {cx:x, cy:y, r:6, fill:mine ? "#ff9d00" : "#e23b2e"}),
     el("svg:circle", {cx:x - 2, cy:y - 2, r:2, fill:"#fff", opacity:.8}),
