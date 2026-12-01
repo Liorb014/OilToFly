@@ -37,7 +37,14 @@
   .zoombar { position:absolute; right:8px; top:8px; display:flex; gap:6px }
   .zoombar button { min-width:38px; height:36px; background:#18283fe6; font-weight:700 }
   @media (max-width:900px) { .zoombar { position:static; justify-content:flex-end; margin-top:6px } }
-  .route { cursor:pointer } .route:hover .barrel path { stroke:#fff; stroke-width:2.4 }
+  .route { cursor:pointer } .route .pop { transition:transform .12s }
+  .route:hover .pop { transform:scale(1.14) } .route:hover .barrel > path:first-child { stroke:#fff }
+  .route.chosen .pop { animation:hop .8s ease-in-out infinite alternate }
+  @keyframes hop { from { transform:scale(1) } to { transform:scale(1.16) } }
+  .wanted-ring { animation:ring 1.4s ease-out infinite }
+  @keyframes ring { from { transform:scale(.8); opacity:1 } to { transform:scale(1.9); opacity:0 } }
+  .city text { font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif }
+  @media (prefers-reduced-motion:reduce) { .route.chosen .pop, .wanted-ring { animation:none } .route .pop { transition:none } }
   /* playing cards */
   .pc { --c:#888; position:relative; width:58px; height:86px; flex:none; padding:4px; border-radius:8px; border:1px solid #0007;
         background:#fbf8f0; box-shadow:0 3px 8px #0008; color:#1c2430 }
@@ -265,13 +272,13 @@ function applyZoom() {
   if (!svg) return;
   const [W, H] = map.size, width = svg.clientWidth || 1, phone = innerWidth <= 900;
   const natural = width * H / W;
-  mapHeight = Math.round(phone ? Math.max(natural, Math.min(natural * 2.2, innerHeight * .55)) : Math.max(420, Math.min(natural, innerHeight * .85)));
+  mapHeight = Math.round(phone ? Math.max(natural, Math.min(natural * 3.2, innerHeight * .55)) : Math.max(420, Math.min(natural, innerHeight * .85)));
   svg.style.height = mapHeight + "px";
   const key = `${game.id}:${game.map}`;
   if (zoomFor !== key) {   // new map: phones start closer so the pieces are readable
     zoomFor = key;
     const v = {x:W / svg.clientWidth, y:H / svg.clientHeight};
-    zoom = {cx:W / 2, cy:H / 2, k:phone ? Math.min(Math.max(v.x, v.y) / Math.min(v.x, v.y), 2.2) : 1};
+    zoom = {cx:W / 2, cy:H / 2, k:phone ? Math.min(Math.max(v.x, v.y) / Math.min(v.x, v.y), 3.2) : 1};
   }
   const {units, width:vw, height:vh} = mapView(svg), w = vw * units, h = vh * units;
   zoom.cx = w >= W ? W / 2 : Math.min(Math.max(zoom.cx, w / 2), W - w / 2);
@@ -408,45 +415,102 @@ function drawLand(m, thin = false) {
     m.land.map(([color, d]) => el("svg:path", {d, fill:color, stroke:world ? color : "#6b5638", "stroke-width":world ? 1.5 : 1.8})));
 }
 
+// Mix a "#rrggbb" color with white (t > 0) or black (t < 0).
+const shade = (hex, t) => "#" + [1, 3, 5].map(i => {
+  const v = parseInt(hex.slice(i, i + 2), 16);
+  return Math.round(v + ((t > 0 ? 255 : 0) - v) * Math.abs(t)).toString(16).padStart(2, "0");
+}).join("");
+const ANY_DRUM = "#8e9bb0";
+const gradientId = color => "drum-" + color.slice(1);
+
+// Side-lit gradients that make the flat drum shapes look round.
+function drumPaints(colors) {
+  return el("svg:defs", {}, [...new Set(colors)].map(c =>
+    el("svg:linearGradient", {id:gradientId(c), x1:0, y1:0, x2:1, y2:0},
+      [[0, shade(c, -.35)], [.28, shade(c, .45)], [.55, c], [1, shade(c, -.5)]].map(([at, color]) =>
+        el("svg:stop", {offset:at, "stop-color":color})))));
+}
+
+// A big cartoon oil drum centred on (x, y). It stays inside the space maps.json keeps free for it.
+function drum(x, y, color, mark, edge) {
+  const rim = d => [el("svg:path", {d, fill:"none", stroke:shade(color, -.6), "stroke-width":3.2}),
+    el("svg:path", {d, fill:"none", stroke:shade(color, .55), "stroke-width":1, transform:"translate(0 -1)"})];
+  return el("svg:g", {class:"barrel", transform:`translate(${x} ${y})`}, el("svg:g", {class:"pop"},
+    el("svg:path", {d:"M-12 -10.5 A12 4.8 0 0 1 12 -10.5 Q14.8 0 12 10.5 A12 4.8 0 0 1 -12 10.5 Q-14.8 0 -12 -10.5Z",
+      fill:`url(#${gradientId(color)})`, stroke:edge, "stroke-width":2.2}),
+    el("svg:ellipse", {cy:-10.5, rx:11, ry:4, fill:shade(color, .3), stroke:shade(color, -.6), "stroke-width":1.3}),
+    el("svg:ellipse", {cx:4.5, cy:-10.8, rx:2.4, ry:1.2, fill:shade(color, -.6)}),
+    rim("M-13 -3.5 Q0 1 13 -3.5"), rim("M-13 7 Q0 11.5 13 7"),
+    mark ? el("svg:text", {y:7.5, "text-anchor":"middle", fill:"#fff", stroke:"#1b1208", "stroke-width":3.5, "paint-order":"stroke",
+        "font-size":mark === "?" ? 20 : 19, "font-weight":900}, mark)
+      : el("svg:path", {d:"M0 -2.5 C2 1 4 2.8 4 5 A4 4 0 0 1 -4 5 C-4 2.8 -2 1 0 -2.5Z", fill:"#fff", stroke:"#1b1208", "stroke-width":1.2})));
+}
+
 // Barrel positions are worked out in advance (maps.json) so that no two ever touch.
 function drawRoute(r, board) {
   const owner = board.owners[r.id], taken = owner !== undefined, chosen = picked === r.id;
   const wild = r.color === "any";
-  const g = el("svg:g", {class:"route", "data-id":r.id, onclick: () => { picked = r.id; render(); }},
+  const g = el("svg:g", {class:"route" + (chosen ? " chosen" : ""), "data-id":r.id, onclick: () => { picked = r.id; render(); }},
     el("svg:title", {}, `${r.a} - ${r.b}: ${r.length} barrels, ${wild ? "any one color" : r.color}`));
-  const fill = taken ? seatColor(owner) : wild ? "#9aa5b5" : FUEL[r.color];
-  const edge = chosen || taken ? "#fff" : "#1b2230";
-  const mark = taken ? "\u2708" : wild ? "?" : null;
+  const color = taken ? seatColor(owner) : wild ? ANY_DRUM : FUEL[r.color];
+  const mark = taken ? "✈" : wild ? "?" : null;
+  const stroke = (d, color, width, extra = {}) =>
+    el("svg:path", {d, fill:"none", stroke:color, "stroke-width":width, "stroke-linecap":"round", ...extra});
+  // A thick pipeline in the route's color, with a dashed flight line down the middle.
   for (const line of r.lines) {
     const curve = smooth(line);
-    g.append(el("svg:path", {d:curve, fill:"none", stroke:"transparent", "stroke-width":20}));
-    if (chosen || taken) g.append(el("svg:path", {d:curve, fill:"none", stroke:"#1b2230", "stroke-width":11}));
-    g.append(el("svg:path", {d:curve, fill:"none", stroke:chosen ? "#ff7a00" : taken ? seatColor(owner) : "#4a3a24",
-      "stroke-width":chosen || taken ? 7 : 2.5, "stroke-dasharray":chosen || taken ? null : "2 6", "stroke-linecap":"round"}));
+    g.append(stroke(curve, "transparent", 30));
+    if (chosen) g.append(stroke(curve, "#fff", 26, {opacity:.9}), stroke(curve, "#ff7a00", 20));
+    g.append(stroke(curve, "#2b1d0e", taken ? 17 : 13), stroke(curve, color, taken ? 12 : 8),
+      stroke(curve, "#fff", 2, {"stroke-dasharray":"3 11", opacity:.85}));
   }
-  for (const [x, y] of r.spots) g.append(barrel(x, y, fill, edge, mark, 1.3));
+  for (const [x, y] of r.spots) g.append(el("svg:ellipse", {cx:x + 2, cy:y + 13, rx:13, ry:5, fill:"#000", opacity:.28}));
+  for (const [x, y] of r.spots) g.append(drum(x, y, color, mark, chosen || taken ? "#fff" : "#1b1208"));
   return g;
+}
+
+// Text that shrinks only if it would stick out of its sign.
+const ruler = document.createElement("canvas").getContext("2d");
+function fitted(text, size, room, props) {
+  ruler.font = `bold ${size}px "Trebuchet MS", "Segoe UI", system-ui, sans-serif`;
+  const wide = ruler.measureText(text).width;
+  return el("svg:text", {...props, "text-anchor":"middle", "font-weight":900, "font-size":Math.min(size, size * room / wide)}, text);
+}
+
+// A road sign: country on a colored top band, city underneath. Gold = on one of my tickets.
+function citySign(name, [x, y], mine) {
+  const [lx, ly, width] = map.labels[name];
+  const left = lx - width / 2, top = ly - 22;
+  const away = Math.hypot(x - Math.max(left, Math.min(x, left + width)), y - Math.max(top, Math.min(y, top + 44)));
+  const rect = (props) => el("svg:rect", {x:left, y:top, width, height:44, rx:10, ...props});
+  return el("svg:g", {class:"city", "pointer-events":"none"},
+    away > 20 ? [el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#2b1d0e", "stroke-width":6, "stroke-linecap":"round"}),
+      el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#ffe9a8", "stroke-width":2.5})] : null,
+    mine ? el("svg:g", {transform:`translate(${x} ${y})`},
+      el("svg:circle", {class:"wanted-ring", r:13, fill:"none", stroke:"#ff9d00", "stroke-width":4})) : null,
+    el("svg:circle", {cx:x, cy:y, r:11, fill:"#fff", stroke:"#2b1d0e", "stroke-width":3}),
+    el("svg:circle", {cx:x, cy:y, r:6, fill:mine ? "#ff9d00" : "#e23b2e"}),
+    el("svg:circle", {cx:x - 2, cy:y - 2, r:2, fill:"#fff", opacity:.8}),
+    rect({y:top + 4, fill:"#000", opacity:.3}),
+    rect({fill:mine ? "#ffe58a" : "#fffaf0"}),
+    el("svg:path", {d:`M${left} ${top + 24}v-14a10 10 0 0 1 10 -10h${width - 20}a10 10 0 0 1 10 10v14z`, fill:mine ? "#e06a00" : "#22365c"}),
+    rect({fill:"none", stroke:"#2b1d0e", "stroke-width":2.5}),
+    fitted((mine ? "★ " : "") + map.countries[name], 19, width - 10, {x:lx, y:top + 18.5, fill:"#fff"}),
+    fitted(name, 15.5, width - 10, {x:lx, y:top + 39, fill:"#2b1d0e"}));
 }
 
 function drawMap(board) {
   const [W, H] = map.size;
   const svg = el("svg:svg", {viewBox:`0 0 ${W} ${H}`, role:"img", "aria-label":"Route map"},
-    el("svg:rect", {x:0, y:0, width:W, height:H, rx:22, fill:"#5f93ad", stroke:"#e8d9ac", "stroke-width":5}),
+    drumPaints([...Object.entries(FUEL).filter(([k]) => k !== "any").map(([, c]) => c), ANY_DRUM, ...PLAYER_COLORS]),
+    el("svg:rect", {x:0, y:0, width:W, height:H, rx:22, fill:"#4d93b8", stroke:"#e8d9ac", "stroke-width":5}),
     drawLand(map),
-    map.areas.map(([name, x, y]) => el("svg:text", {x, y, "text-anchor":"middle", fill:"#4a3a24", opacity:.55, "font-size":30,
-      "font-weight":900, "letter-spacing":5, "pointer-events":"none"}, name)));
+    map.areas.map(([name, x, y]) => el("svg:text", {x, y, "text-anchor":"middle", fill:"#fff", stroke:"#4a3a24", "stroke-width":6,
+      "paint-order":"stroke", opacity:.6, "font-size":34, "font-weight":900, "letter-spacing":5, "pointer-events":"none"}, name)));
   const wanted = new Set(board.me.tickets.concat(board.me.offer).flatMap(t => [t.a, t.b]));
-  for (const r of map.routes) svg.append(drawRoute(r, board));
-  for (const [name, [x, y]] of Object.entries(map.cities)) {
-    const country = map.countries[name], mine = wanted.has(name);
-    const [lx, ly, width] = map.labels[name];
-    svg.append(el("svg:g", {class:"city", "pointer-events":"none"},
-      Math.hypot(lx - x, ly - y) > 46 ? el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#24180c", "stroke-width":2}) : null,
-      el("svg:circle", {cx:x, cy:y, r:mine ? 10 : 8, fill:mine ? "#ff9d00" : "#c0392b", stroke:"#24180c", "stroke-width":3}),
-      el("svg:rect", {x:lx - width/2, y:ly - 18, width, height:36, rx:7, fill:mine ? "#ffb020" : "#fff8e3", stroke:"#24180c", "stroke-width":2}),
-      el("svg:text", {x:lx, y:ly - 2, "text-anchor":"middle", fill:"#1b1208", "font-size":14.5, "font-weight":900}, country),
-      el("svg:text", {x:lx, y:ly + 13, "text-anchor":"middle", fill:"#4a3a24", "font-size":13, "font-weight":700}, name)));
-  }
+  for (const r of map.routes) if (picked !== r.id) svg.append(drawRoute(r, board));
+  if (map.routes[picked]) svg.append(drawRoute(map.routes[picked], board));
+  for (const [name, at] of Object.entries(map.cities)) svg.append(citySign(name, at, wanted.has(name)));
   return svg;
 }
 const seatColor = pid => PLAYER_COLORS[game.players.find(p => p.player_id === pid).seat];
@@ -509,7 +573,7 @@ function render() {
     const count = c => board.me.hand.filter(x => x === c).length;
     const choices = (r.color === "any" ? [...catalog.colors, "wild"] : [r.color]).filter(c =>
       (c === "wild" ? count("wild") : count(c) + count("wild")) >= r.length && (c === "wild" || r.color !== "any" || count(c) > 0));
-    slots.route.push(box("Selected route", el("button", {style:"float:right;margin-top:-28px", onclick:() => { picked = null; render(); }}, "Close"), el("p", {}, `${r.a} → ${r.b}: ${r.length} barrels, ${r.color === "any" ? "any one color" : r.color}`),
+    slots.route.push(box("Selected route", el("button", {style:"float:right;margin-top:-28px", onclick:() => { picked = null; render(); }}, "Close"), el("p", {}, `${r.a} → ${r.b}: ${r.length} barrel${r.length > 1 ? "s" : ""}, ${r.color === "any" ? "any one color" : r.color}`),
       owner !== undefined ? el("p", {}, `Taken by ${nameOf(owner)}`)
       : !canAct || mustDraw ? el("p", {class:"muted"}, "You can claim at the start of your turn.")
       : board.stats[me.id].planes < r.length ? el("p", {class:"muted"}, "Not enough planes.")
