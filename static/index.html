@@ -76,13 +76,13 @@
   svg.ico { width:18px; height:18px; flex:none; background:none; border:0; border-radius:0 }
   /* boarding-pass tickets */
   .ticket { display:flex; position:relative; margin-bottom:10px; background:#fbf8f0; color:#17263f; border-radius:10px;
-            overflow:hidden; box-shadow:0 3px 10px #0007; cursor:default; text-align:left }
+            overflow:hidden; box-shadow:0 3px 10px #0007; cursor:default; text-align:start }
   label.ticket { cursor:pointer } .ticket.on { outline:3px solid var(--accent) }
   .ticket .main { flex:1; min-width:0 }
   .ticket .band { display:flex; justify-content:space-between; gap:6px; padding:3px 10px; background:#1f4e8c; color:#fff;
                   font-size:10px; font-weight:700; letter-spacing:.12em }
   .ticket .way { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:4px; padding:6px 10px 2px }
-  .ticket .way > div:last-child { text-align:right }
+  .ticket .way > div:last-child { text-align:end }
   .ticket .code { font:800 24px/1.1 ui-monospace,Consolas,monospace; letter-spacing:.04em }
   .ticket .city { font-size:12px; font-weight:700; overflow-wrap:anywhere }
   .ticket .land { font-size:10px; color:#63718a; text-transform:uppercase }
@@ -90,12 +90,12 @@
   .ticket .bars { height:16px; margin:4px 10px 8px; background:repeating-linear-gradient(90deg,#17263f 0 2px,transparent 2px 4px,
                   #17263f 4px 5px,transparent 5px 8px,#17263f 8px 11px,transparent 11px 13px) }
   .ticket .stub { width:70px; flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
-                  border-left:2px dashed #9aa7bd; background:#f1ecdf }
+                  border-inline-start:2px dashed #9aa7bd; background:#f1ecdf }
   .ticket .stub strong { font-size:26px; line-height:1 } .ticket .stub span { font-size:9px; letter-spacing:.14em; color:#63718a }
   .ticket .stub input { width:20px; height:20px; margin:4px 0 0 }
-  .ticket::before, .ticket::after { content:""; position:absolute; right:63px; width:14px; height:14px; border-radius:50%; background:var(--panel) }
+  .ticket::before, .ticket::after { content:""; position:absolute; inset-inline-end:63px; width:14px; height:14px; border-radius:50%; background:var(--panel) }
   .ticket::before { top:-7px } .ticket::after { bottom:-7px }
-  .ticket .stamp { position:absolute; right:78px; bottom:12px; transform:rotate(-12deg); border:3px solid #1f8a4c; color:#1f8a4c;
+  .ticket .stamp { position:absolute; inset-inline-end:78px; bottom:12px; transform:rotate(-12deg); border:3px solid #1f8a4c; color:#1f8a4c;
                    border-radius:6px; padding:0 8px; font-size:13px; font-weight:900; letter-spacing:.1em; background:#fbf8f0d9 }
   .ticket .stamp.no { border-color:#b53535; color:#b53535 }
   /* recent moves */
@@ -119,7 +119,7 @@
   .player .avatar svg.ico { width:27px; height:27px; color:#0f1b2d }
   .player .name { font-size:16px; font-weight:800; overflow-wrap:anywhere; line-height:1.2 }
   .player .head .muted { font-size:12px }
-  .player .badge { position:absolute; top:-15px; right:8px; padding:1px 9px; border-radius:20px; background:#ffd76a; color:#1b1300;
+  .player .badge { position:absolute; top:-15px; inset-inline-end:8px; padding:1px 9px; border-radius:20px; background:#ffd76a; color:#1b1300;
                    font-size:11px; font-weight:900; letter-spacing:.08em }
   .player .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:6px }
   .player .stat { display:flex; flex-direction:column; align-items:center; gap:1px; padding:6px 2px; background:#1d3151; border-radius:8px }
@@ -132,22 +132,271 @@
   }
   #error { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#8d2a2a; padding:8px 14px; border-radius:8px }
   #error:empty { display:none }
+  /* menu, dialogs, scoreboard */
+  @media (max-width:600px) { header { flex-wrap:wrap; gap:6px; padding:8px 10px } header h1 { flex-basis:100% } header button { padding:4px 10px }
+    header h1 button { padding:0 } #who { flex:1 } .setting { flex-wrap:wrap } }
+  header h1 button { background:none; border:0; padding:0; color:inherit; font:inherit }
+  .home { max-width:520px; margin:36px auto; padding:0 16px; text-align:center }
+  .home .logo { font-size:52px; font-weight:900; color:var(--accent); line-height:1.1; text-shadow:0 4px 0 #0007 }
+  .home .logo span { display:inline-block; animation:fly 3s ease-in-out infinite alternate }
+  @keyframes fly { from { transform:translate(-6px,4px) rotate(-8deg) } to { transform:translate(6px,-6px) rotate(8deg) } }
+  .home p { color:var(--muted); font-size:17px }
+  .menu { display:flex; flex-direction:column; gap:14px; margin:26px 0 }
+  .menu button { display:flex; align-items:center; justify-content:center; gap:10px; padding:16px; font-size:21px; font-weight:800;
+                 border-radius:14px; border:2px solid #0006; box-shadow:0 5px 0 #0007; background:var(--panel) }
+  .menu button:hover { filter:brightness(1.2) } .menu button:active { transform:translateY(4px); box-shadow:0 1px 0 #0007 }
+  .menu button.primary { background:var(--accent); color:#1b1300 }
+  dialog { width:min(560px, calc(100vw - 24px)); max-height:86vh; padding:0; border:2px solid var(--line); border-radius:14px;
+           background:var(--panel); color:var(--ink) }
+  dialog::backdrop { background:#000a }
+  dialog .top { position:sticky; top:0; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px;
+                background:var(--panel); border-bottom:1px solid var(--line) }
+  dialog .top h2 { margin:0; font-size:18px; color:var(--ink) }
+  dialog .inside { padding:6px 16px 18px }
+  dialog h3 { margin:16px 0 6px; color:var(--accent); font-size:15px }
+  dialog .inside p { margin:4px 0; white-space:pre-line }
+  .setting { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--line) }
+  .setting input[type=checkbox] { width:22px; height:22px } .setting input[type=range] { width:180px; padding:0 }
+  .setting .row button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) }
+  .toast { position:fixed; top:22%; left:50%; z-index:20; transform:translateX(-50%); padding:14px 26px; border-radius:14px;
+           background:#ffd76a; color:#1b1300; font-size:22px; font-weight:900; text-align:center; box-shadow:0 10px 30px #000a;
+           pointer-events:none; animation:pop 3.4s ease forwards; width:max-content; max-width:90vw }
+  @keyframes pop { 0% { opacity:0; scale:.5 } 8% { opacity:1; scale:1.12 } 14%, 85% { opacity:1; scale:1 } 100% { opacity:0 } }
+  .player.result { opacity:1 !important }
+  .player.result.first { border-color:var(--accent); box-shadow:0 0 18px 4px #ffd76a99 }
+  .player .total { display:block; text-align:center; font-size:38px; font-weight:900; line-height:1; margin:2px 0 10px }
+  .player .total small { display:block; font-size:11px; font-weight:600; color:var(--muted) }
+  .player .trips { margin-top:8px; font-size:12px }
+  .player .trips div { display:flex; justify-content:space-between; gap:8px; padding:3px 6px; border-radius:6px; background:#1d3151; margin-top:4px }
+  .player .trips .ok b { color:#6fe39a } .player .trips .no b { color:#ff8d8d }
+  .calm *, .calm *::before { animation:none !important; transition:none !important }
+  [dir=rtl] .ticket .plane { transform:scaleX(-1) }
+  #hand, .mapwrap > svg { direction:ltr }
 </style>
 </head>
 <body>
-<header><h1>&#9992; OilToFly</h1><span id="who" class="muted"></span><button id="back" hidden>Lobby</button><button id="out" hidden>Sign out</button></header>
+<header><h1><button id="title">&#9992; OilToFly</button></h1><span id="who" class="muted"></span><button id="mute">&#128266;</button><button id="gear">&#9881;</button><button id="back" hidden></button><button id="out" hidden></button></header>
 <main id="main"></main>
 <div id="error" role="alert"></div>
+<dialog id="dialog"></dialog>
 <script>
-const PLAYER_COLORS = ["#ff5fa2","#00d1c1","#ff8a3d","#a98bff","#a6e22e"];
-const SEA = "#4d93b8";
-const FUEL = {red:"#d64545",blue:"#2f7de1",green:"#2f9e5b",yellow:"#e8c22e",black:"#252b35",white:"#e9edf2",any:"transparent"};
-const main = document.getElementById("main");
-let catalog, map, me, token, gameId, game, last = "", picked = null, kept = new Set(), busy = false, seenHand = null, stampSeen = null, polling = false;
-const choice = { map:"world", length:"normal" };
+// ---------------- settings, saved in this browser
+const DEFAULTS = {lang:"en", music:true, musicVolume:35, effects:true, effectsVolume:70, cardSounds:true, routeSounds:true,
+  alertSounds:true, mapStyle:"ocean", table:"navy", areaNames:true, animations:true};
 const store = { get:k=>{try{return localStorage.getItem(k)}catch{return null}},
                 set:(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}} };
+const settings = {...DEFAULTS};
+try { Object.assign(settings, JSON.parse(store.get("oiltofly-settings")) || {}); } catch {}
+const saveSettings = () => store.set("oiltofly-settings", JSON.stringify(settings));
 
+// ---------------- Hebrew. English text is the key; anything missing stays in English.
+const HE = {
+  "Welcome aboard!":"ברוכים הבאים!", "Collect fuel, claim flight routes and fly your tickets.":"אספו דלק, תפסו נתיבי טיסה והשלימו את הכרטיסים.",
+  "Create game":"יצירת משחק", "Join game":"הצטרפות למשחק", "Rules":"חוקים", "Settings":"הגדרות", "Menu":"תפריט", "Sign out":"יציאה",
+  "Close":"סגירה", "Sound on or off":"הפעלה או השתקה של הקול",
+  "Join the flight":"הצטרפו לטיסה", "Username (3-24 characters)":"שם משתמש (3–24 תווים)", "Country":"מדינה", "Play":"שחקו",
+  "New game":"משחק חדש", "{name}'s game":"המשחק של {name}", "Game name":"שם המשחק", "{n} players":"{n} שחקנים", "Create":"יצירה",
+  "Open games":"משחקים פתוחים", "My games":"המשחקים שלי", "Join":"הצטרפות", "Open":"פתיחה", "None right now.":"אין כרגע.",
+  "You haven't joined a game yet.":"עדיין לא הצטרפת למשחק.", "waiting":"ממתין", "active":"פעיל", "finished":"הסתיים",
+  "Quick game ({n} planes)":"משחק מהיר ({n} מטוסים)", "Normal game ({n} planes)":"משחק רגיל ({n} מטוסים)", "{n} cities":"{n} ערים",
+  "quick":"מהיר", "normal":"רגיל", "{name}: waiting for players":"{name}: ממתינים לשחקנים", "{n} of {max} seats taken":"{n} מתוך {max} מקומות תפוסים",
+  "Map: {map} · {length} game":"מפה: {map} · משחק {length}", "Start game":"התחלת המשחק", "Waiting for the host to start.":"ממתינים שהמארח יתחיל.",
+  "{name} wins!":"{name} ניצח/ה!", "It's a tie!":"תיקו!", "Choose your destination tickets":"בחרו כרטיסי יעד",
+  "Waiting for others to choose tickets":"ממתינים שהאחרים יבחרו כרטיסים", "Choose your new tickets":"בחרו כרטיסים חדשים",
+  "Draw your second card":"קחו קלף שני", "Your turn: draw, claim a route, or take tickets":"התור שלך: קחו קלף, תפסו נתיב או קחו כרטיסים",
+  "Watch the map while others play":"עקבו אחר המפה בזמן שאחרים משחקים", " (final round)":" (סיבוב אחרון)",
+  "GAME OVER":"המשחק נגמר", "GET READY":"התכוננו", "▶ YOUR TURN":"▶ התור שלך", "{name}'S TURN":"התור של {name}",
+  "Pass":"דילוג", "PLAYING NOW":"משחק עכשיו", " (you)":" (אתם)", "points":"נקודות", "planes":"מטוסים", "cards":"קלפים", "tickets":"כרטיסים",
+  "Keep at least {n}":"שמרו לפחות {n}", "Keep {a} to {b}":"לשמור {a} – {b}", "Keep selected":"שמירת הנבחרים", "Selected route":"הנתיב שנבחר",
+  "{a} – {b}: {n} barrels, {color}":"{a} – {b}: {n} חביות, {color}", "{a} – {b}: 1 barrel, {color}":"{a} – {b}: חבית אחת, {color}",
+  "any one color":"כל צבע אחד", "red":"אדום", "blue":"כחול", "green":"ירוק", "yellow":"צהוב", "black":"שחור", "white":"לבן", "wild":"ג'וקר",
+  "OIL":"דלק", "{color} fuel card":"קלף דלק {color}", "Taken by {name}":"נתפס על ידי {name}",
+  "You can claim at the start of your turn.":"אפשר לתפוס נתיב בתחילת התור.", "Not enough planes.":"אין מספיק מטוסים.",
+  "Claim with {color}":"תפיסה עם {color}", "Not enough fuel cards yet.":"עדיין אין מספיק קלפי דלק.",
+  "Card bank":"קופת הקלפים", "Draw from the deck":"משיכה מהחפיסה", "Deck: {n} cards":"בחפיסה: {n} קלפים", "New tickets":"כרטיסים חדשים",
+  "Your tickets":"הכרטיסים שלך", "No tickets yet.":"אין עדיין כרטיסים.", "Your hand ({n})":"הקלפים שלך ({n})",
+  "No cards. Draw from the bank.":"אין קלפים. קחו מהקופה.", "Recent moves":"מהלכים אחרונים", "No moves yet.":"עוד לא היו מהלכים.",
+  "Zoom with the mouse wheel or by pinching, and drag to move. Each barrel = 1 fuel card of that color; barrels marked ? take any one color. Click a route to claim it.":
+    "זום בגלגלת העכבר או בצביטה, וגרירה להזזה. כל חבית = קלף דלק אחד באותו צבע; חביות עם ? מקבלות כל צבע אחד. לחצו על נתיב כדי לתפוס אותו.",
+  "Zoom in":"התקרבות", "Zoom out":"התרחקות", "Show whole map":"הצגת כל המפה", "Route map":"מפת הנתיבים",
+  "ARRIVED":"הגיע", "MISSED":"פוספס", "POINTS":"נקודות", "OILTOFLY AIR":"OILTOFLY AIR", "FLIGHT No. {n}":"טיסה מס' {n}",
+  "WINNER":"מנצח", "total points":"סה\"כ נקודות", "routes":"נתיבים", "longest path":"הדרך הארוכה", "bonus":"בונוס",
+  "Ticket completed! +{n}":"כרטיס הושלם! +{n}", "{name} completed a ticket! +{n}":"{name} השלים/ה כרטיס! +{n}",
+  "drew from the deck":"משך/ה מהחפיסה", "took a {color} card":"לקח/ה קלף {color}", "claimed {a} – {b}":"תפס/ה את {a} – {b}",
+  "kept {n} tickets":"שמר/ה {n} כרטיסים", "drew new tickets":"לקח/ה כרטיסים חדשים", "passed":"דילג/ה",
+  " and completed a ticket (+{n})":" והשלים/ה כרטיס (+{n})",
+  "Sign out? There is no password yet, so you can't get this username back.":"לצאת? עדיין אין סיסמה, ולכן לא תוכלו לקבל שוב את שם המשתמש הזה.",
+  "Language":"שפה", "Looks":"מראה", "Map style":"סגנון המפה", "Ocean":"אוקיינוס", "Night":"לילה", "Old paper":"נייר ישן",
+  "Table color":"צבע השולחן", "Navy":"כחול כהה", "Green felt":"לבד ירוק", "Wood":"עץ", "Charcoal":"פחם",
+  "Continent names on the map":"שמות היבשות על המפה", "Animations":"אנימציות", "Sound":"קול", "Music":"מוזיקה",
+  "Music volume":"עוצמת המוזיקה", "Sound effects":"צלילי המשחק", "Effects volume":"עוצמת הצלילים", "Card sounds":"צלילי קלפים",
+  "Route claim sounds":"צליל תפיסת נתיב", "Turn, ticket and winner sounds":"צלילי תור, כרטיס וניצחון", "Test":"בדיקה",
+  "Too many requests, slow down":"יותר מדי בקשות, לאט יותר", "Please check what you typed":"בדקו את מה שהקלדתם",
+  "Username already taken":"שם המשתמש תפוס", "Too many new accounts from this network, try later":"יותר מדי חשבונות חדשים מהרשת הזו, נסו מאוחר יותר",
+  "Missing or invalid token":"צריך להתחבר מחדש", "Game not found":"המשחק לא נמצא", "You are not in this game":"אינכם במשחק הזה",
+  "Game already started":"המשחק כבר התחיל", "You already joined":"כבר הצטרפתם", "Game is full":"המשחק מלא",
+  "Only the host can change the map":"רק המארח יכול לשנות את המפה", "Only the host can start the game":"רק המארח יכול להתחיל",
+  "Need at least 2 players":"צריך לפחות 2 שחקנים", "Game is not active":"המשחק לא פעיל", "The game changed, try again":"המשחק השתנה, נסו שוב",
+  "No such route":"אין נתיב כזה", "Route already taken":"הנתיב כבר תפוס", "Not enough planes":"אין מספיק מטוסים",
+  "Choose a fuel color":"בחרו צבע דלק", "Not enough fuel cards":"אין מספיק קלפי דלק", "Game is over":"המשחק נגמר",
+  "It is not your turn":"זה לא התור שלך", "Choose your tickets first":"בחרו קודם כרטיסים", "Take your second card":"קחו את הקלף השני",
+  "The deck is empty":"החפיסה ריקה", "A face-up wild can't be your second card":"ג'וקר גלוי לא יכול להיות הקלף השני",
+  "No tickets left":"לא נשארו כרטיסים", "You still have a move available":"עדיין יש לך מהלך אפשרי",
+  "Waiting for everyone to choose tickets":"ממתינים שכולם יבחרו כרטיסים",
+};
+
+// City, country, continent and map names in Hebrew.
+const HE_NAMES = Object.fromEntries((
+  "Anchorage=אנקורג',Reykjavik=רייקיאוויק,London=לונדון,Moscow=מוסקבה,Chicago=שיקגו,New York=ניו יורק,Los Angeles=לוס אנג'לס,Mexico City=מקסיקו סיטי," +
+  "Madrid=מדריד,Cairo=קהיר,Tel Aviv=תל אביב,Dubai=דובאי,Delhi=דלהי,Beijing=בייג'ינג,Tokyo=טוקיו,Bangkok=בנגקוק,Singapore=סינגפור,Perth=פרת',Sydney=סידני," +
+  "Dakar=דקר,Lagos=לאגוס,Nairobi=ניירובי,Cape Town=קייפטאון,Lima=לימה,Rio=ריו,Buenos Aires=בואנוס איירס,Dublin=דבלין,Lisbon=ליסבון,Paris=פריז," +
+  "Amsterdam=אמסטרדם,Oslo=אוסלו,Stockholm=שטוקהולם,Helsinki=הלסינקי,Berlin=ברלין,Zurich=ציריך,Rome=רומא,Vienna=וינה,Warsaw=ורשה,Belgrade=בלגרד," +
+  "Athens=אתונה,Bucharest=בוקרשט,Kyiv=קייב,Istanbul=איסטנבול,Riyadh=ריאד,Tehran=טהראן,Tashkent=טשקנט,Astana=אסטנה,Karachi=קראצ'י,Mumbai=מומבאי," +
+  "Kathmandu=קטמנדו,Dhaka=דאקה,Colombo=קולומבו,Ulaanbaatar=אולן בטור,Hong Kong=הונג קונג,Jakarta=ג'קרטה,Manila=מנילה,Seoul=סיאול,Vladivostok=ולדיווסטוק," +
+  "Casablanca=קזבלנקה,Algiers=אלג'יר,Tunis=תוניס,Tripoli=טריפולי,Bamako=במאקו,Niamey=ניאמיי,Accra=אקרה,N'Djamena=נג'מנה,Khartoum=חרטום," +
+  "Addis Ababa=אדיס אבבה,Mogadishu=מוגדישו,Kinshasa=קינשאסה,Luanda=לואנדה,Dar es Salaam=דאר א-סלאם,Lusaka=לוסקה,Windhoek=וינדהוק,Maputo=מאפוטו," +
+  "Antananarivo=אנטננריבו,Whitehorse=וייטהורס,Vancouver=ונקובר,Calgary=קלגרי,Winnipeg=ויניפג,Montreal=מונטריאול,Halifax=הליפקס,Seattle=סיאטל," +
+  "San Francisco=סן פרנסיסקו,Denver=דנוור,Dallas=דאלאס,Atlanta=אטלנטה,Miami=מיאמי,Monterrey=מונטריי,Havana=הוואנה,Guatemala City=גואטמלה סיטי," +
+  "Panama City=פנמה סיטי,Caracas=קראקס,Bogota=בוגוטה,Georgetown=ג'ורג'טאון,Quito=קיטו,Manaus=מנאוס,Belem=בלם,Fortaleza=פורטלזה,La Paz=לה פאס," +
+  "Brasilia=ברזיליה,Salvador=סלוודור,Asuncion=אסונסיון,Antofagasta=אנטופגסטה,Santiago=סנטיאגו,Cordoba=קורדובה,Montevideo=מונטווידאו,Punta Arenas=פונטה ארנס," +
+  "ARGENTINA=ארגנטינה,AUSTRALIA=אוסטרליה,BRAZIL=ברזיל,CHINA=סין,EGYPT=מצרים,ICELAND=איסלנד,INDIA=הודו,ISRAEL=ישראל,JAPAN=יפן,KENYA=קניה,MEXICO=מקסיקו," +
+  "NIGERIA=ניגריה,PERU=פרו,RUSSIA=רוסיה,SENEGAL=סנגל,SINGAPORE=סינגפור,SOUTH AFRICA=דרום אפריקה,SPAIN=ספרד,THAILAND=תאילנד,UAE=האמירויות,UK=בריטניה," +
+  "USA=ארה״ב,AUSTRIA=אוסטריה,FINLAND=פינלנד,FRANCE=צרפת,GERMANY=גרמניה,GREECE=יוון,IRELAND=אירלנד,ITALY=איטליה,NETHERLANDS=הולנד,NORWAY=נורווגיה," +
+  "POLAND=פולין,PORTUGAL=פורטוגל,ROMANIA=רומניה,SERBIA=סרביה,SWEDEN=שוודיה,SWITZERLAND=שווייץ,TURKEY=טורקיה,UKRAINE=אוקראינה,BANGLADESH=בנגלדש," +
+  "INDONESIA=אינדונזיה,IRAN=איראן,KAZAKHSTAN=קזחסטן,MONGOLIA=מונגוליה,NEPAL=נפאל,PAKISTAN=פקיסטן,PHILIPPINES=הפיליפינים,SAUDI ARABIA=ערב הסעודית," +
+  "SOUTH KOREA=קוריאה הדרומית,SRI LANKA=סרי לנקה,UZBEKISTAN=אוזבקיסטן,ALGERIA=אלג'יריה,ANGOLA=אנגולה,CHAD=צ'אד,DR CONGO=קונגו,ETHIOPIA=אתיופיה,GHANA=גאנה," +
+  "LIBYA=לוב,MADAGASCAR=מדגסקר,MALI=מאלי,MOROCCO=מרוקו,MOZAMBIQUE=מוזמביק,NAMIBIA=נמיביה,NIGER=ניז'ר,SOMALIA=סומליה,SUDAN=סודאן,TANZANIA=טנזניה," +
+  "TUNISIA=תוניסיה,ZAMBIA=זמביה,CANADA=קנדה,CUBA=קובה,GUATEMALA=גואטמלה,PANAMA=פנמה,BOLIVIA=בוליביה,CHILE=צ'ילה,COLOMBIA=קולומביה,ECUADOR=אקוודור," +
+  "GUYANA=גיאנה,PARAGUAY=פרגוואי,URUGUAY=אורוגוואי,VENEZUELA=ונצואלה,NORTH AMERICA=צפון אמריקה,SOUTH AMERICA=דרום אמריקה,EUROPE=אירופה,AFRICA=אפריקה," +
+  "ASIA=אסיה,OCEANIA=אוקיאניה,World=העולם,Europe=אירופה,Asia=אסיה,Africa=אפריקה,North America=צפון אמריקה,South America=דרום אמריקה"
+).split(",").map(pair => pair.split("=")));
+
+const hebrew = () => settings.lang === "he";
+const t = (text, values = {}) => ((hebrew() && HE[text]) || text).replace(/\{(\w+)\}/g, (_, key) => values[key]);
+const tr = t;
+const nm = name => (hebrew() && HE_NAMES[name]) || name;
+
+// The server writes moves in English; say them in the chosen language.
+function sayMove(text) {
+  const [, main, gained] = text.match(/^(.*?)(?: and completed a ticket \(\+(\d+)\))?$/);
+  let m, said = t(main);
+  if ((m = main.match(/^took a (\w+) card$/))) said = t("took a {color} card", {color:t(m[1])});
+  else if ((m = main.match(/^claimed (.+?) - (.+)$/))) said = t("claimed {a} – {b}", {a:nm(m[1]), b:nm(m[2])});
+  else if ((m = main.match(/^kept (\d+) tickets$/))) said = t("kept {n} tickets", {n:m[1]});
+  return said + (gained ? t(" and completed a ticket (+{n})", {n:gained}) : "");
+}
+
+const RULES = {
+  en:[["The goal", "Score the most points by claiming flight routes and completing your tickets."],
+    ["Start", "You get 4 fuel cards and 3 tickets. Keep at least 2 tickets."],
+    ["On your turn, do one thing", "1. Take 2 fuel cards (from the 5 open cards or the deck). A face-up wild card counts as both.\n2. Claim a route: pay one card of its color for every barrel. A wild card replaces any color. A ? route takes any one color.\n3. Take 3 new tickets and keep at least 1."],
+    ["Route points", "1 barrel = 1, 2 = 2, 3 = 4, 4 = 7, 5 = 10, 6 = 15."],
+    ["Tickets", "A ticket is done as soon as your own routes connect its two cities, in any direction and any order. You get the points right away: the longer the trip, the more points. Tickets you don't complete are subtracted at the end."],
+    ["The end", "When a player has 2 planes or fewer, everyone plays one more turn. The longest connected path gets 10 bonus points."]],
+  he:[["המטרה", "לצבור הכי הרבה נקודות: תפסו נתיבי טיסה והשלימו את הכרטיסים שלכם."],
+    ["התחלה", "כל שחקן מקבל 4 קלפי דלק ו-3 כרטיסים. שומרים לפחות 2 כרטיסים."],
+    ["בתור שלכם עושים דבר אחד", "1. לוקחים 2 קלפי דלק (מ-5 הקלפים הגלויים או מהחפיסה). ג'וקר גלוי נחשב לשניהם.\n2. תופסים נתיב: משלמים קלף בצבע הנתיב על כל חבית. ג'וקר מחליף כל צבע. בנתיב ? בוחרים צבע אחד כלשהו.\n3. לוקחים 3 כרטיסים חדשים ושומרים לפחות 1."],
+    ["נקודות על נתיב", "חבית 1 = 1, ‏2 = 2, ‏3 = 4, ‏4 = 7, ‏5 = 10, ‏6 = 15."],
+    ["כרטיסים", "כרטיס מושלם ברגע שהנתיבים שלכם מחברים את שתי הערים, מכל כיוון ובכל סדר. הנקודות ניתנות מיד: ככל שהדרך ארוכה יותר, שווה יותר. כרטיס שלא הושלם יורד בסוף."],
+    ["סיום", "כשלשחקן נשארים 2 מטוסים או פחות, כולם משחקים עוד תור אחד. הדרך המחוברת הארוכה ביותר מקבלת 10 נקודות בונוס."]],
+};
+
+// ---------------- sounds, all made by the browser (no audio files)
+const sound = {ctx:null, fx:null, music:null, timer:null, step:0, next:0};
+function audioReady() {
+  if (!sound.ctx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return false;
+    sound.ctx = new Ctx();
+    sound.fx = sound.ctx.createGain(); sound.music = sound.ctx.createGain();
+    sound.fx.connect(sound.ctx.destination); sound.music.connect(sound.ctx.destination);
+    applyVolumes();
+  }
+  if (sound.ctx.state === "suspended") sound.ctx.resume();
+  return true;
+}
+function applyVolumes() {
+  if (!sound.ctx) return;
+  sound.fx.gain.value = settings.effects ? settings.effectsVolume / 100 : 0;
+  sound.music.gain.value = settings.music ? settings.musicVolume / 100 : 0;
+}
+function tone(freq, at, length, {type = "sine", volume = .3, to = null, out = sound.fx, attack = .008} = {}) {
+  const ctx = sound.ctx, osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, at);
+  if (to) osc.frequency.exponentialRampToValueAtTime(to, at + length);
+  gain.gain.setValueAtTime(.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + attack);
+  gain.gain.exponentialRampToValueAtTime(.0001, at + length);
+  osc.connect(gain).connect(out);
+  osc.start(at); osc.stop(at + length + .05);
+}
+function hiss(at, length, from, to, volume) {
+  const ctx = sound.ctx, buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+  source.buffer = buffer; filter.type = "bandpass"; filter.Q.value = 1.2;
+  filter.frequency.setValueAtTime(from, at);
+  filter.frequency.exponentialRampToValueAtTime(to, at + length);
+  gain.gain.setValueAtTime(.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + length * .25);
+  gain.gain.exponentialRampToValueAtTime(.0001, at + length);
+  source.connect(filter).connect(gain).connect(sound.fx);
+  source.start(at);
+}
+const SOUNDS = {
+  card:["cardSounds", at => { hiss(at, .13, 4200, 1500, .55); tone(190, at + .09, .07, {type:"triangle", volume:.2}); }],
+  claim:["routeSounds", at => {   // barrels clunking into place, then a plane taking off
+    for (let i = 0; i < 3; i++) { tone(170, at + i * .11, .14, {to:60, volume:.6}); tone(640 + i * 70, at + i * .11, .09, {type:"square", volume:.07}); }
+    hiss(at + .3, .8, 300, 2600, .4); tone(110, at + .3, .8, {type:"sawtooth", to:330, volume:.07}); }],
+  ticket:["alertSounds", at => [523, 659, 784, 1047].forEach((f, i) => tone(f, at + i * .1, .35, {type:"triangle", volume:.3}))],
+  turn:["alertSounds", at => { tone(660, at, .18, {volume:.3}); tone(880, at + .16, .3, {volume:.3}); }],
+  win:["alertSounds", at => [392, 523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, at + i * .14, i === 6 ? .8 : .22, {type:"triangle", volume:.35}))],
+};
+const played = [];   // names of the last sounds asked for
+function play(name, delay = 0) {
+  const [group, make] = SOUNDS[name];
+  if (!settings.effects || !settings[group] || !audioReady()) return;
+  played.push(name); played.splice(0, played.length - 20);
+  make(sound.ctx.currentTime + .02 + delay);
+}
+// A calm looping tune: four chords with a plucked melody over them.
+const CHORDS = [[220, 261.6, 329.6], [174.6, 220, 261.6], [196, 261.6, 329.6], [196, 246.9, 293.7]];
+const PICK = [0, 1, 2, 1, 2, 0, 1, 2];
+function musicTick() {
+  if (!settings.music || document.hidden || sound.ctx.state !== "running") { sound.next = 0; return; }
+  const beat = .34, now = sound.ctx.currentTime;
+  if (sound.next < now) sound.next = now + .05;
+  while (sound.next < now + .6) {
+    const chord = CHORDS[Math.floor(sound.step / 8) % 4], i = sound.step % 8;
+    if (!i) {
+      tone(chord[0] / 2, sound.next, beat * 8, {volume:.22, out:sound.music, attack:.2});
+      chord.forEach(f => tone(f, sound.next, beat * 8, {volume:.07, out:sound.music, attack:.9}));
+    }
+    tone(chord[PICK[i]] * (i % 4 === 2 ? 4 : 2), sound.next, .5, {type:"triangle", volume:.09, out:sound.music});
+    sound.step++; sound.next += beat;
+  }
+}
+function startMusic() {
+  if (settings.music && audioReady() && !sound.timer) sound.timer = setInterval(musicTick, 150);
+  applyVolumes();
+}
+// Browsers only allow sound after the player touches the page.
+for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => startMusic(), {capture:true});
+
+// ---------------- the game
+const PLAYER_COLORS = ["#ff5fa2","#00d1c1","#ff8a3d","#a98bff","#a6e22e"];
+// Looks the player can change.
+const MAP_STYLES = {ocean:{name:"Ocean", sea:"#4d93b8", land:c => c}, night:{name:"Night", sea:"#16233c", land:c => shade(c, -.38)},
+  paper:{name:"Old paper", sea:"#b9a67d", land:c => shade(c, .18)}};
+const TABLES = {navy:["Navy", "#0f1b2d", "#18283f", "#2b4163"], green:["Green felt", "#0f2a1f", "#17402f", "#2d664c"],
+  wood:["Wood", "#2a1a0f", "#41291a", "#6b4a30"], charcoal:["Charcoal", "#131416", "#222428", "#3b3f46"]};
+const mapStyle = () => MAP_STYLES[settings.mapStyle] || MAP_STYLES.ocean;
+const FUEL = {red:"#d64545",blue:"#2f7de1",green:"#2f9e5b",yellow:"#e8c22e",black:"#252b35",white:"#e9edf2",any:"transparent"};
+const main = document.getElementById("main");
+let screen = "home", seenMove = null, seenTurn = false, seenPhase = null, catalog, map, me, token, gameId, game, last = "", picked = null, kept = new Set(), busy = false, seenHand = null, stampSeen = null, polling = false;
+const choice = { map:"world", length:"normal" };
 function el(tag, props = {}, ...kids) {
   const node = tag.startsWith("svg:") ? document.createElementNS("http://www.w3.org/2000/svg", tag.slice(4)) : document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -158,7 +407,7 @@ function el(tag, props = {}, ...kids) {
   return node;
 }
 const box = (title, ...kids) => el("section", {class:"box"}, el("h2", {}, title), ...kids);
-const fail = e => { const n = document.getElementById("error"); n.textContent = e.message; clearTimeout(fail.t); fail.t = setTimeout(()=>n.textContent="", 3500); };
+const fail = e => { const n = document.getElementById("error"); n.textContent = t(e.message); clearTimeout(fail.t); fail.t = setTimeout(()=>n.textContent="", 3500); };
 
 async function api(path, body) {
   const res = await fetch(path, { method: body ? "POST" : "GET",
@@ -178,9 +427,9 @@ const DARK_TEXT = new Set(["yellow","white"]);
 function playingCard(color, tag = "div", props = {}) {
   const ink = DARK_TEXT.has(color) ? "#1c2430" : "#fff";
   const { class: extra = "", style = "", ...rest } = props;
-  return el(tag, { ...rest, class:`pc ${extra}`, style:`--c:${CARD_FACE[color]};--t:${ink};${style}`, "aria-label":`${color} fuel card` },
+  return el(tag, { ...rest, class:`pc ${extra}`, style:`--c:${CARD_FACE[color]};--t:${ink};${style}`, "aria-label":t("{color} fuel card", {color:t(color)}) },
     el("span", {class:"face"}, el("svg:svg", {viewBox:"-10 -12 20 24", "aria-hidden":"true"}, barrel(0, 0, "none", ink))),
-    el("b", {}, color), el("i", {}, color === "wild" ? "\u2605" : "OIL"));
+    el("b", {}, t(color)), el("i", {}, color === "wild" ? "\u2605" : t("OIL")));
 }
 
 function handOfCards(hand) {
@@ -196,7 +445,7 @@ function handOfCards(hand) {
       style:`--overlap:${overlap}px;--r:${(i - mid) * spread}deg;--y:${(Math.abs(i - mid) / Math.max(mid, 1)) ** 2 * Math.min(20, cards.length * 2)}px` });
   });
   seenHand = [...hand];
-  return el("div", {id:"hand"}, nodes.length ? nodes : el("span", {class:"muted"}, "No cards. Draw from the bank."));
+  return el("div", {id:"hand"}, nodes.length ? nodes : el("span", {class:"muted"}, t("No cards. Draw from the bank.")));
 }
 
 function preview(key) {
@@ -213,10 +462,10 @@ function mapPicker(selected, onPick) {
   return el("div", {},
     el("div", {class:"choices"}, Object.entries(catalog.maps).map(([key, m]) =>
       el("button", {type:"button", class:"choice" + (selected.map === key ? " on" : ""), "data-map":key, onclick:() => onPick({...selected, map:key})},
-        preview(key), el("strong", {}, m.name), el("div", {class:"muted"}, `${Object.keys(m.cities).length} cities`)))),
+        preview(key), el("strong", {}, nm(m.name)), el("div", {class:"muted"}, t("{n} cities", {n:Object.keys(m.cities).length}))))),
     el("div", {class:"row"}, ["quick","normal"].map(n =>
       el("button", {type:"button", class:"choice" + (selected.length === n ? " on" : ""), onclick:() => onPick({...selected, length:n})},
-        `${n === "quick" ? "Quick" : "Normal"} game (${catalog.maps[selected.map].planes[n]} planes)`))));
+        t(n === "quick" ? "Quick game ({n} planes)" : "Normal game ({n} planes)", {n:catalog.maps[selected.map].planes[n]})))));
 }
 
 const ICONS = {
@@ -246,14 +495,14 @@ const CODES = Object.fromEntries(("Anchorage ANC,Reykjavik KEF,London LHR,Moscow
 // A ticket drawn as a boarding pass. extra goes in the stub (a checkbox), stamp is shown across it.
 function flightTicket(t, {tag = "div", extra = null, stamp = null, on = false} = {}) {
   const end = city => el("div", {}, el("div", {class:"code"}, CODES[city] ?? city.slice(0, 3).toUpperCase()),
-    el("div", {class:"city"}, city), el("div", {class:"land"}, map.countries[city] ?? ""));
+    el("div", {class:"city"}, nm(city)), el("div", {class:"land"}, nm(map.countries[city] ?? "")));
   return el(tag, {class:"ticket" + (on ? " on" : "")},
     el("div", {class:"main"},
-      el("div", {class:"band"}, el("span", {}, "OILTOFLY AIR"), el("span", {}, `FLIGHT No. ${100 + t.id}`)),
+      el("div", {class:"band"}, el("span", {}, "OILTOFLY AIR"), el("span", {}, tr("FLIGHT No. {n}", {n:100 + t.id}))),
       el("div", {class:"way"}, end(t.a), el("div", {class:"plane"}, "\u2708"), end(t.b)),
       el("div", {class:"bars", "aria-hidden":"true"})),
-    el("div", {class:"stub"}, el("span", {}, "POINTS"), el("strong", {}, String(t.points)), extra),
-    stamp && el("div", {class:"stamp" + (stamp === "MISSED" ? " no" : "")}, stamp));
+    el("div", {class:"stub"}, el("span", {}, tr("POINTS")), el("strong", {}, String(t.points)), extra),
+    stamp && el("div", {class:"stamp" + (stamp === "MISSED" ? " no" : "")}, tr(stamp)));
 }
 
 // ---------------- map zoom: mouse wheel, pinch, drag and buttons
@@ -314,8 +563,8 @@ function zoomableMap(board) {
   if (mapHeight) svg.style.height = mapHeight + "px";   // keeps the page from jumping on redraw
   const wrap = el("div", {class:"mapwrap"}, svg,
     el("div", {class:"zoombar"},
-      button("+", "Zoom in", () => zoomAt(1.4)), button("\u2212", "Zoom out", () => zoomAt(1 / 1.4)),
-      button("\u2922", "Show whole map", () => { zoom = {cx:map.size[0] / 2, cy:map.size[1] / 2, k:1}; applyZoom(); })));
+      button("+", t("Zoom in"), () => zoomAt(1.4)), button("\u2212", t("Zoom out"), () => zoomAt(1 / 1.4)),
+      button("\u2922", t("Show whole map"), () => { zoom = {cx:map.size[0] / 2, cy:map.size[1] / 2, k:1}; applyZoom(); })));
   wrap.addEventListener("wheel", e => {
     e.preventDefault();
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
@@ -360,31 +609,165 @@ for (const type of ["pointerup", "pointercancel"])
 addEventListener("blur", () => touches.clear());
 
 function signUp() {
-  const name = el("input", {placeholder:"Username (3-24 characters)", maxlength:24});
-  const country = el("input", {placeholder:"Country", maxlength:56});
-  main.replaceChildren(el("div", {class:"narrow"}, box("Join the flight",
+  const name = el("input", {placeholder:t("Username (3-24 characters)"), maxlength:24});
+  const country = el("input", {placeholder:t("Country"), maxlength:56});
+  main.replaceChildren(el("div", {class:"narrow"}, box(t("Join the flight"),
     el("form", {class:"row", onsubmit: e => { e.preventDefault(); act(async () => {
         const p = await api("/players", {username:name.value.trim(), country:country.value.trim() || null});
         token = p.token; store.set("oiltofly", token); me = await api("/me"); })(); }},
-      name, country, el("button", {class:"primary"}, "Play")))));
+      name, country, el("button", {class:"primary"}, t("Play"))))));
 }
 
-async function lobby() {
+const go = next => { screen = next; gameId = null; last = ""; refresh().catch(fail); };
+
+function home() {
+  const item = (label, mark, onclick, extra = "") => el("button", {class:extra, onclick}, el("span", {"aria-hidden":"true"}, mark), t(label));
+  main.replaceChildren(el("div", {class:"home"},
+    el("div", {class:"logo"}, el("span", {"aria-hidden":"true"}, "\u2708"), " OilToFly"),
+    el("h2", {style:"margin-top:12px;font-size:18px"}, t("Welcome aboard!")),
+    el("p", {}, t("Collect fuel, claim flight routes and fly your tickets.")),
+    el("div", {class:"menu"},
+      item("Create game", "\u2795", () => go("create"), "primary"), item("Join game", "\ud83e\udd1d", () => go("join")),
+      item("Rules", "\ud83d\udcd6", openRules), item("Settings", "\u2699\ufe0f", openSettings)),
+    el("div", {class:"row", style:"justify-content:center"},
+      [["en", "English"], ["he", "\u05e2\u05d1\u05e8\u05d9\u05ea"]].map(([code, label]) =>
+        el("button", {class:"choice" + (settings.lang === code ? " on" : ""), onclick:() => change("lang", code)}, label)))));
+}
+
+const openGame = id => { gameId = id; zoomFor = null; mapHeight = 0; seenHand = null; seenMove = null; seenPhase = null; seenTurn = false;
+  picked = null; kept.clear(); last = ""; refresh().catch(fail); };
+
+function createScreen() {
+  const key = JSON.stringify(["create", choice, settings.lang]); if (key === last) return; last = key;
+  const typed = document.getElementById("gamename")?.value;
+  const name = el("input", {id:"gamename", placeholder:t("Game name"), maxlength:60, value:typed ?? t("{name}'s game", {name:me.username})});
+  const size = el("select", {id:"gamesize"}, [2,3,4,5].map(n =>
+    el("option", {value:n, selected:n === +(document.getElementById("gamesize")?.value ?? 5)}, t("{n} players", {n}))));
+  main.replaceChildren(el("div", {class:"narrow"},
+    box(t("New game"), mapPicker(choice, picked => { Object.assign(choice, picked); last = ""; refresh().catch(fail); }),
+      el("div", {class:"row", style:"margin-top:10px"}, name, size, el("button", {class:"primary", onclick: act(async () => {
+        openGame((await api("/games", {name:name.value.trim(), max_players:+size.value, ...choice})).id); })}, t("Create"))))));
+}
+
+async function joinScreen() {
   const [open, mine] = await Promise.all([api("/games"), api("/me/games")]);
-  const key = JSON.stringify([open, mine, choice]); if (key === last) return; last = key;
-  const name = el("input", {placeholder:"Game name", maxlength:60, value:`${me.username}'s game`});
-  const size = el("select", {}, [2,3,4,5].map(n => el("option", {value:n, selected:n===5}, `${n} players`)));
+  if (screen !== "join" || gameId) return;
+  const key = JSON.stringify(["join", open, mine, settings.lang]); if (key === last) return; last = key;
   const joined = new Set(mine.map(g => g.id));
-  const openGame = id => () => { gameId = id; zoomFor = null; mapHeight = 0; seenHand = null; picked = null; kept.clear(); last = ""; refresh().catch(fail); };
   const others = open.filter(g => !joined.has(g.id));
   main.replaceChildren(el("div", {class:"narrow"},
-    box("New game", mapPicker(choice, picked => { Object.assign(choice, picked); last = ""; refresh().catch(fail); }),
-      el("div", {class:"row", style:"margin-top:10px"}, name, size, el("button", {class:"primary", onclick: act(async () => {
-        gameId = (await api("/games", {name:name.value.trim(), max_players:+size.value, ...choice})).id; })}, "Create"))),
-    box("Open games", others.length ? others.map(g => el("p", {class:"row"}, `${g.name} · ${catalog.maps[g.map].name} · ${g.length} (${g.players}/${g.max_players})`,
-      el("button", {onclick: act(async () => { await api(`/games/${g.id}/join`, {}); gameId = g.id; })}, "Join"))) : el("p", {class:"muted"}, "None right now.")),
-    box("My games", mine.length ? mine.map(g => el("p", {class:"row"}, `${g.name}: ${g.status}`,
-      el("button", {onclick: openGame(g.id)}, "Open"))) : el("p", {class:"muted"}, "You haven't joined a game yet."))));
+    box(t("Open games"), others.length ? others.map(g => el("p", {class:"row"}, `${g.name} · ${nm(catalog.maps[g.map].name)} · ${t(g.length)} (${g.players}/${g.max_players})`,
+      el("button", {onclick: act(async () => { await api(`/games/${g.id}/join`, {}); openGame(g.id); })}, t("Join")))) : el("p", {class:"muted"}, t("None right now."))),
+    box(t("My games"), mine.length ? mine.map(g => el("p", {class:"row"}, `${g.name}: ${t(g.status)}`,
+      el("button", {onclick:() => openGame(g.id)}, t("Open")))) : el("p", {class:"muted"}, t("You haven't joined a game yet.")))));
+}
+
+// ---------------- rules and settings windows
+const dialog = document.getElementById("dialog");
+function showDialog(title, ...kids) {
+  const top = dialog.scrollTop;
+  dialog.replaceChildren(el("div", {class:"top"}, el("h2", {}, t(title)), el("button", {id:"closedialog", onclick:() => dialog.close()}, t("Close"))),
+    el("div", {class:"inside"}, kids));
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = top;
+}
+function openRules() {
+  dialog.dataset.kind = "rules";
+  showDialog("Rules", ...RULES[settings.lang].flatMap(([head, text]) => [el("h3", {}, head), el("p", {}, text)]));
+}
+function openSettings() {
+  dialog.dataset.kind = "settings";
+  const row = (label, control) => el("label", {class:"setting"}, el("span", {}, t(label)), control);
+  const buttons = (key, options) => el("div", {class:"row"}, options.map(([value, label]) =>
+    el("button", {type:"button", class:settings[key] === value ? "on" : "", "data-set":`${key}:${value}`, onclick:() => change(key, value)}, label)));
+  const check = key => el("input", {type:"checkbox", id:key, checked:settings[key], onchange:e => change(key, e.target.checked)});
+  const slider = key => el("input", {type:"range", id:key, min:0, max:100, value:settings[key],
+    oninput:e => { settings[key] = +e.target.value; saveSettings(); applyVolumes(); },
+    onchange:() => { if (key === "effectsVolume") play("card"); }});
+  showDialog("Settings",
+    el("h3", {}, t("Language")), buttons("lang", [["en", "English"], ["he", "\u05e2\u05d1\u05e8\u05d9\u05ea"]]),
+    el("h3", {}, t("Looks")),
+    el("div", {class:"setting"}, el("span", {}, t("Map style")), buttons("mapStyle", Object.entries(MAP_STYLES).map(([k, v]) => [k, t(v.name)]))),
+    el("div", {class:"setting"}, el("span", {}, t("Table color")), buttons("table", Object.entries(TABLES).map(([k, v]) => [k, t(v[0])]))),
+    row("Continent names on the map", check("areaNames")), row("Animations", check("animations")),
+    el("h3", {}, t("Sound")),
+    row("Music", check("music")), row("Music volume", slider("musicVolume")),
+    row("Sound effects", check("effects")), row("Effects volume", slider("effectsVolume")),
+    row("Card sounds", check("cardSounds")), row("Route claim sounds", check("routeSounds")), row("Turn, ticket and winner sounds", check("alertSounds")),
+    el("div", {class:"row", style:"margin-top:10px"}, el("span", {}, t("Test")),
+      el("button", {type:"button", onclick:() => play("card")}, "\ud83c\udccf"), el("button", {type:"button", onclick:() => play("claim")}, "\ud83d\udee2\ufe0f"),
+      el("button", {type:"button", onclick:() => play("ticket")}, "\ud83c\udfab")));
+}
+function change(key, value) {
+  settings[key] = value;
+  saveSettings();
+  applySettings();
+  if (key === "music") startMusic();
+  if (dialog.open && dialog.dataset.kind === "settings") openSettings();
+  last = "";
+  if (gameId && game) render(); else refresh().catch(fail);
+}
+function applySettings() {
+  const root = document.documentElement, [, bg, panel, line] = TABLES[settings.table] || TABLES.navy;
+  root.lang = settings.lang;
+  root.dir = hebrew() ? "rtl" : "ltr";
+  root.style.setProperty("--bg", bg); root.style.setProperty("--panel", panel); root.style.setProperty("--line", line);
+  document.body.classList.toggle("calm", !settings.animations);
+  const sounding = settings.music || settings.effects;
+  const mute = document.getElementById("mute");
+  mute.textContent = sounding ? "\ud83d\udd0a" : "\ud83d\udd07";
+  mute.title = mute.ariaLabel = t("Sound on or off");
+  const gear = document.getElementById("gear");
+  gear.title = gear.ariaLabel = t("Settings");
+  document.getElementById("back").textContent = t("Menu");
+  document.getElementById("out").textContent = t("Sign out");
+  applyVolumes();
+}
+
+// Sounds and banners for what happened since the last look at this game.
+function announce() {
+  const board = game.board, newest = game.log[0]?.move_number ?? -1;
+  const mine = board.phase === "play" && board.current_player_id === me.id;
+  if (seenMove !== null && newest > seenMove) {
+    const fresh = game.log.filter(l => l.move_number > seenMove).reverse().slice(-3);
+    fresh.forEach((l, i) => {
+      if (l.description.startsWith("claimed")) play("claim", i * .5);
+      else if (l.description !== "passed") play("card", i * .2);
+      const done = l.description.match(/completed a ticket \(\+(\d+)\)/);
+      if (done) {
+        play("ticket", .9);
+        toast(l.player_id === me.id ? t("Ticket completed! +{n}", {n:done[1]}) : t("{name} completed a ticket! +{n}", {name:nameOf(l.player_id), n:done[1]}));
+      }
+    });
+  }
+  if (mine && !seenTurn && seenPhase !== null) play("turn", .5);
+  if (board.phase === "finished" && seenPhase && seenPhase !== "finished") play("win", 1.2);
+  seenMove = newest; seenTurn = mine; seenPhase = board.phase;
+}
+function toast(text) {
+  document.querySelector(".toast")?.remove();
+  const node = el("div", {class:"toast", role:"status"}, "\ud83c\udfab " + text);
+  document.body.append(node);
+  setTimeout(() => node.remove(), 3500);
+}
+
+// Final scores, drawn like the player cards, with every ticket each player took.
+function scoreboard(board) {
+  return el("div", {class:"players", id:"results"}, board.results.map((r, place) => {
+    const p = game.players.find(x => x.player_id === r.player_id), won = game.winner_id === r.player_id;
+    const stat = (name, value, label) => el("div", {class:"stat"}, icon(name), el("b", {}, String(value)), el("small", {}, t(label)));
+    return el("article", {class:"player result" + (won ? " first" : ""), style:`--p:${PLAYER_COLORS[p.seat]}`},
+      won ? el("span", {class:"badge"}, "\ud83c\udfc6 " + t("WINNER")) : null,
+      el("div", {class:"head"}, el("div", {class:"avatar"}, icon("person")),
+        el("div", {}, el("div", {class:"name"}, `${place + 1}. ${p.username}` + (p.player_id === me.id ? t(" (you)") : "")),
+          p.country ? el("div", {class:"muted"}, p.country) : null)),
+      el("strong", {class:"total"}, String(r.total), el("small", {}, t("total points"))),
+      el("div", {class:"stats"}, stat("plane", r.route_points, "routes"), stat("ticket", r.ticket_points, "tickets"),
+        stat("cards", r.longest, "longest path"), stat("star", r.bonus, "bonus")),
+      el("div", {class:"trips"}, board.revealed[r.player_id].map(trip =>
+        el("div", {class:trip.done ? "ok" : "no"}, el("span", {}, `${trip.done ? "\u2714" : "\u2716"} ${nm(trip.a)} – ${nm(trip.b)}`),
+          el("b", {dir:"ltr"}, `${trip.done ? "+" : "\u2212"}${trip.points}`)))));
+  }));
 }
 
 // One upright oil barrel, centred on (x, y).
@@ -411,7 +794,7 @@ function drawLand(m, thin = false) {
   return el("svg:g", {class:"land", "stroke-linejoin":"round"},
     thin ? null : m.land.map(([, d]) => el("svg:path", {d, fill:"none", stroke:"#8fb9cc", "stroke-width":16, opacity:.45})),
     thin ? null : m.land.map(([, d]) => el("svg:path", {d, fill:"none", stroke:"#3b2a16", "stroke-width":6})),
-    m.land.map(([color, d]) => el("svg:path", {d, fill:color, stroke:world ? color : "#6b5638", "stroke-width":world ? 1.5 : 1.8})));
+    m.land.map(([color, d]) => el("svg:path", {d, fill:mapStyle().land(color), stroke:world ? mapStyle().land(color) : "#6b5638", "stroke-width":world ? 1.5 : 1.8})));
 }
 
 // Mix a "#rrggbb" color with white (t > 0) or black (t < 0).
@@ -450,7 +833,7 @@ function drawRoute(r, board) {
   const owner = board.owners[r.id], taken = owner !== undefined, chosen = picked === r.id;
   const wild = r.color === "any";
   const g = el("svg:g", {class:"route" + (chosen ? " chosen" : ""), "data-id":r.id, onclick: () => { picked = r.id; render(); }},
-    el("svg:title", {}, `${r.a} - ${r.b}: ${r.length} barrels, ${wild ? "any one color" : r.color}`));
+    el("svg:title", {}, t(r.length > 1 ? "{a} – {b}: {n} barrels, {color}" : "{a} – {b}: 1 barrel, {color}", {a:nm(r.a), b:nm(r.b), n:r.length, color:t(wild ? "any one color" : r.color)})));
   const color = taken ? seatColor(owner) : wild ? ANY_DRUM : FUEL[r.color];
   const mark = taken ? "✈" : wild ? "?" : null;
   const stroke = (d, color, width, extra = {}) =>
@@ -494,18 +877,18 @@ function citySign(name, [x, y], mine) {
     rect({fill:mine ? "#ffe58a" : "#fffaf0"}),
     el("svg:path", {d:`M${left} ${top + 24}v-14a10 10 0 0 1 10 -10h${width - 20}a10 10 0 0 1 10 10v14z`, fill:mine ? "#e06a00" : "#22365c"}),
     rect({fill:"none", stroke:"#2b1d0e", "stroke-width":2.5}),
-    fitted((mine ? "★ " : "") + map.countries[name], 19, width - 10, {x:lx, y:top + 18.5, fill:"#fff"}),
-    fitted(name, 15.5, width - 10, {x:lx, y:top + 39, fill:"#2b1d0e"}));
+    fitted((mine ? "★ " : "") + nm(map.countries[name]), 19, width - 10, {x:lx, y:top + 18.5, fill:"#fff"}),
+    fitted(nm(name), 15.5, width - 10, {x:lx, y:top + 39, fill:"#2b1d0e"}));
 }
 
 function drawMap(board) {
   const [W, H] = map.size;
-  const svg = el("svg:svg", {viewBox:`0 0 ${W} ${H}`, role:"img", "aria-label":"Route map"},
+  const svg = el("svg:svg", {viewBox:`0 0 ${W} ${H}`, style:`background:${mapStyle().sea}`, role:"img", "aria-label":t("Route map")},
     drumPaints([...Object.entries(FUEL).filter(([k]) => k !== "any").map(([, c]) => c), ANY_DRUM, ...PLAYER_COLORS]),
-    el("svg:rect", {x:-5 * W, y:-5 * H, width:11 * W, height:11 * H, fill:SEA}),
+    el("svg:rect", {x:-5 * W, y:-5 * H, width:11 * W, height:11 * H, fill:mapStyle().sea}),
     drawLand(map),
-    map.areas.map(([name, x, y]) => el("svg:text", {x, y, "text-anchor":"middle", fill:"#fff", stroke:"#4a3a24", "stroke-width":6,
-      "paint-order":"stroke", opacity:.6, "font-size":34, "font-weight":900, "letter-spacing":5, "pointer-events":"none"}, name)));
+    (settings.areaNames ? map.areas : []).map(([name, x, y]) => el("svg:text", {x, y, "text-anchor":"middle", fill:"#fff", stroke:"#4a3a24", "stroke-width":6,
+      "paint-order":"stroke", opacity:.6, "font-size":34, "font-weight":900, "letter-spacing":hebrew() ? 0 : 5, "pointer-events":"none"}, nm(name))));
   const wanted = new Set(board.me.tickets.concat(board.me.offer).flatMap(t => [t.a, t.b]));
   for (const r of map.routes) if (picked !== r.id) svg.append(drawRoute(r, board));
   if (map.routes[picked]) svg.append(drawRoute(map.routes[picked], board));
@@ -519,38 +902,39 @@ function render() {
   const board = game.board;
   map = catalog.maps[game.map];
   if (!board) {
-    main.replaceChildren(el("div", {class:"narrow"}, box(`${game.name}: waiting for players`,
+    main.replaceChildren(el("div", {class:"narrow"}, box(t("{name}: waiting for players", {name:game.name}),
       game.players.map(p => el("p", {}, `${p.username}${p.country ? " · " + p.country : ""}`)),
-      el("p", {class:"muted"}, `${game.players.length} of ${game.max_players} seats taken`),
+      el("p", {class:"muted"}, t("{n} of {max} seats taken", {n:game.players.length, max:game.max_players})),
       game.host_id === me.id
         ? mapPicker(game, p => act(() => api(`/games/${gameId}/settings`, {map:p.map, length:p.length}))())
-        : el("p", {}, `Map: ${map.name} · ${game.length} game`),
+        : el("p", {}, t("Map: {map} · {length} game", {map:nm(map.name), length:t(game.length)})),
       game.host_id === me.id
-        ? el("button", {class:"primary", disabled:game.players.length < 2, onclick: act(() => api(`/games/${gameId}/start`, {}))}, "Start game")
-        : el("p", {}, "Waiting for the host to start."))));
+        ? el("button", {class:"primary", disabled:game.players.length < 2, onclick: act(() => api(`/games/${gameId}/start`, {}))}, t("Start game"))
+        : el("p", {}, t("Waiting for the host to start.")))));
     return;
   }
+  announce();
   const mine = board.current_player_id === me.id, offer = board.me.offer;
   const canAct = mine && !offer.length, mustDraw = board.drawn > 0;
   const status = board.phase === "finished"
-      ? (game.winner_id ? `${nameOf(game.winner_id)} wins!` : "It's a tie!")
-    : board.phase === "setup" ? (offer.length ? "Choose your destination tickets" : "Waiting for others to choose tickets")
-    : (mine ? (offer.length ? "Choose your new tickets" : mustDraw ? "Draw your second card" : "Your turn: draw, claim a route, or take tickets")
-            : "Watch the map while others play") + (board.final_round ? " (final round)" : "");
+      ? (game.winner_id ? t("{name} wins!", {name:nameOf(game.winner_id)}) : t("It's a tie!"))
+    : board.phase === "setup" ? t(offer.length ? "Choose your destination tickets" : "Waiting for others to choose tickets")
+    : t(mine ? (offer.length ? "Choose your new tickets" : mustDraw ? "Draw your second card" : "Your turn: draw, claim a route, or take tickets")
+            : "Watch the map while others play") + (board.final_round ? t(" (final round)") : "");
 
-  const stat = (name, value, label) => el("div", {class:"stat"}, icon(name), el("b", {}, String(value)), el("small", {}, label));
+  const stat = (name, value, label) => el("div", {class:"stat"}, icon(name), el("b", {}, String(value)), el("small", {}, t(label)));
   const current = game.players.find(p => p.player_id === board.current_player_id);
-  const headline = board.phase === "finished" ? "GAME OVER" : board.phase === "setup" ? "GET READY"
-    : mine ? "\u25b6 YOUR TURN" : `${current.username.toUpperCase()}'S TURN`;
+  const headline = board.phase === "finished" ? t("GAME OVER") : board.phase === "setup" ? t("GET READY")
+    : mine ? t("\u25b6 YOUR TURN") : t("{name}'S TURN", {name:current.username.toUpperCase()});
   const turnbar = el("section", {class:"turnbar", style:current ? `--p:${PLAYER_COLORS[current.seat]}` : null},
     el("div", {class:"banner"}, el("h2", {}, headline), el("p", {id:"status"}, status),
-      board.can_pass ? el("button", {onclick:() => move({type:"pass"})}, "Pass") : null),
-    el("div", {class:"players" + (current ? " has-active" : "")}, game.players.map(p => {
+      board.can_pass ? el("button", {onclick:() => move({type:"pass"})}, t("Pass")) : null),
+    board.phase === "finished" ? scoreboard(board) : el("div", {class:"players" + (current ? " has-active" : "")}, game.players.map(p => {
       const s = board.stats[p.player_id], active = board.current_player_id === p.player_id;
       return el("article", {class:"player" + (active ? " active" : ""), style:`--p:${PLAYER_COLORS[p.seat]}`, "aria-current":active ? "true" : null},
-        active ? el("span", {class:"badge"}, "PLAYING NOW") : null,
+        active ? el("span", {class:"badge"}, t("PLAYING NOW")) : null,
         el("div", {class:"head"}, el("div", {class:"avatar"}, icon("person")),
-          el("div", {}, el("div", {class:"name"}, p.username + (p.player_id === me.id ? " (you)" : "")),
+          el("div", {}, el("div", {class:"name"}, p.username + (p.player_id === me.id ? t(" (you)") : "")),
             p.country ? el("div", {class:"muted"}, p.country) : null)),
         el("div", {class:"stats"}, stat("star", s.score, "points"), stat("plane", s.planes, "planes"),
           stat("cards", s.cards, "cards"), stat("ticket", s.tickets, "tickets")));
@@ -561,10 +945,10 @@ function render() {
 
   if (offer.length) {
     const need = board.phase === "setup" ? 2 : 1;
-    slots.tickets.push(box(`Keep at least ${need}`, offer.map(t => flightTicket(t, {tag:"label", on:kept.has(t.id),
-        extra:el("input", {type:"checkbox", checked:kept.has(t.id), "aria-label":`Keep ${t.a} to ${t.b}`,
+    slots.tickets.push(box(tr("Keep at least {n}", {n:need}), offer.map(t => flightTicket(t, {tag:"label", on:kept.has(t.id),
+        extra:el("input", {type:"checkbox", checked:kept.has(t.id), "aria-label":tr("Keep {a} to {b}", {a:nm(t.a), b:nm(t.b)}),
           onchange:e => { e.target.checked ? kept.add(t.id) : kept.delete(t.id); render(); }})})),
-      el("button", {class:"primary", disabled:kept.size < need, onclick:() => move({type:"keep_tickets", tickets:[...kept]})}, "Keep selected")));
+      el("button", {class:"primary", disabled:kept.size < need, onclick:() => move({type:"keep_tickets", tickets:[...kept]})}, tr("Keep selected"))));
   }
 
   if (picked !== null && board.phase === "play") {
@@ -572,54 +956,53 @@ function render() {
     const count = c => board.me.hand.filter(x => x === c).length;
     const choices = (r.color === "any" ? [...catalog.colors, "wild"] : [r.color]).filter(c =>
       (c === "wild" ? count("wild") : count(c) + count("wild")) >= r.length && (c === "wild" || r.color !== "any" || count(c) > 0));
-    slots.route.push(box("Selected route", el("button", {style:"float:right;margin-top:-28px", onclick:() => { picked = null; render(); }}, "Close"), el("p", {}, `${r.a} → ${r.b}: ${r.length} barrel${r.length > 1 ? "s" : ""}, ${r.color === "any" ? "any one color" : r.color}`),
-      owner !== undefined ? el("p", {}, `Taken by ${nameOf(owner)}`)
-      : !canAct || mustDraw ? el("p", {class:"muted"}, "You can claim at the start of your turn.")
-      : board.stats[me.id].planes < r.length ? el("p", {class:"muted"}, "Not enough planes.")
-      : choices.length ? el("div", {class:"row"}, choices.map(c => el("button", {class:"claim " + c, onclick:() => move({type:"claim", route:r.id, color:c})}, `Claim with ${c}`)))
-      : el("p", {class:"muted"}, "Not enough fuel cards yet.")));
+    slots.route.push(box(t("Selected route"), el("button", {style:"float:right;margin-top:-28px", onclick:() => { picked = null; render(); }}, t("Close")), el("p", {}, t(r.length > 1 ? "{a} – {b}: {n} barrels, {color}" : "{a} – {b}: 1 barrel, {color}", {a:nm(r.a), b:nm(r.b), n:r.length, color:t(r.color === "any" ? "any one color" : r.color)})),
+      owner !== undefined ? el("p", {}, t("Taken by {name}", {name:nameOf(owner)}))
+      : !canAct || mustDraw ? el("p", {class:"muted"}, t("You can claim at the start of your turn."))
+      : board.stats[me.id].planes < r.length ? el("p", {class:"muted"}, t("Not enough planes."))
+      : choices.length ? el("div", {class:"row"}, choices.map(c => el("button", {class:"claim " + c, onclick:() => move({type:"claim", route:r.id, color:c})}, t("Claim with {color}", {color:t(c)}))))
+      : el("p", {class:"muted"}, t("Not enough fuel cards yet."))));
   }
 
   if (board.phase !== "finished") {
-    slots.bank.push(box("Card bank", el("div", {class:"bank"},
+    slots.bank.push(box(t("Card bank"), el("div", {class:"bank"},
         board.market.map((c, i) => playingCard(c, "button", {disabled:!canAct || board.phase !== "play" || (mustDraw && c === "wild"),
           onclick:() => move({type:"draw_market", index:i})}))),
       el("div", {class:"row", style:"margin-top:14px"},
-        el("button", {id:"deck", class:"pc back", title:"Draw from the deck", "aria-label":"Draw from the deck",
+        el("button", {id:"deck", class:"pc back", title:t("Draw from the deck"), "aria-label":t("Draw from the deck"),
           disabled:!canAct || board.phase !== "play" || !board.deck_count, onclick:() => move({type:"draw_deck"})}, el("span", {class:"face"}, "\u2708")),
-        el("span", {class:"muted"}, `Deck: ${board.deck_count} cards`),
-        el("button", {disabled:!canAct || board.phase !== "play" || mustDraw || !board.tickets_left, onclick:() => move({type:"draw_tickets"})}, "New tickets"))));
-    slots.tickets.push(box("Your tickets", board.me.tickets.length
+        el("span", {class:"muted"}, t("Deck: {n} cards", {n:board.deck_count})),
+        el("button", {disabled:!canAct || board.phase !== "play" || mustDraw || !board.tickets_left, onclick:() => move({type:"draw_tickets"})}, t("New tickets")))));
+    slots.tickets.push(box(tr("Your tickets"), board.me.tickets.length
       ? board.me.tickets.map(t => flightTicket(t, {stamp:t.done ? "ARRIVED" : null}))
-      : el("p", {class:"muted"}, "No tickets yet.")));
+      : el("p", {class:"muted"}, tr("No tickets yet."))));
   } else {
-    slots.bank.push(box("Final scores", board.results.map(r => el("p", {},
-      `${nameOf(r.player_id)}: ${r.total} = routes ${r.route_points}, tickets ${r.ticket_points}, longest path ${r.longest}${r.bonus ? " (+" + r.bonus + ")" : ""}`))));
-    slots.tickets.push(box("Your tickets", board.me.tickets.map(t => flightTicket(t, {stamp:t.done ? "ARRIVED" : "MISSED"}))));
+    slots.tickets.push(box(tr("Your tickets"), board.me.tickets.map(t => flightTicket(t, {stamp:t.done ? "ARRIVED" : "MISSED"}))));
   }
   const log = el("div", {class:"log", tabindex:0}, game.log.length
-    ? game.log.map(l => el("p", {class:"muted"}, el("span", {class:"dot", style:`background:${seatColor(l.player_id)}`}), `${nameOf(l.player_id)} ${l.description}`))
-    : el("p", {class:"muted"}, "No moves yet."));
-  slots.log.push(box("Recent moves", log));
+    ? game.log.map(l => el("p", {class:"muted"}, el("span", {class:"dot", style:`background:${seatColor(l.player_id)}`}), `${nameOf(l.player_id)} ${sayMove(l.description)}`))
+    : el("p", {class:"muted"}, t("No moves yet.")));
+  slots.log.push(box(t("Recent moves"), log));
   const logTop = document.querySelector(".log")?.scrollTop ?? 0;
 
   const slot = (name, ...kids) => kids.length ? el("div", {class:`o-${name}`}, kids) : null;
   main.replaceChildren(el("div", {class:"game"}, turnbar,
     slot("map", zoomableMap(board)),
     el("div", {class:"col"},
-      slot("hand", box(`Your hand (${board.me.hand.length})`, handOfCards(board.me.hand))),
-      slot("help", el("p", {class:"muted"}, "Zoom with the mouse wheel or by pinching, and drag to move. Each barrel = 1 fuel card of that color; barrels marked ? take any one color. Click a route to claim it."))),
+      slot("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand))),
+      slot("help", el("p", {class:"muted"}, t("Zoom with the mouse wheel or by pinching, and drag to move. Each barrel = 1 fuel card of that color; barrels marked ? take any one color. Click a route to claim it.")))),
     el("div", {class:"col"}, slot("route", ...slots.route), slot("bank", ...slots.bank), slot("tickets", ...slots.tickets), slot("log", ...slots.log))));
   applyZoom();
   log.scrollTop = logTop;
 }
 
 async function refresh() {
-  document.getElementById("back").hidden = !gameId;
+  document.getElementById("back").hidden = !gameId && screen === "home";
   document.getElementById("out").hidden = !me;
   document.getElementById("who").textContent = me ? me.username : "";
-  if (!me) { if (last !== "signup") { last = "signup"; signUp(); } return; }
-  if (!gameId) return lobby();
+  if (!gameId && screen === "home") { const key = `home:${settings.lang}`; if (last !== key) { last = key; home(); } return; }
+  if (!me) { const key = `signup:${settings.lang}`; if (last !== key) { last = key; signUp(); } return; }
+  if (!gameId) return screen === "create" ? createScreen() : joinScreen();
   if (touches.size) return;
   const id = gameId, {stamp} = await api(`/games/${id}/stamp`);
   if (id !== gameId || (last && `${id}:${stamp}` === stampSeen)) return;
@@ -630,11 +1013,19 @@ async function refresh() {
   if (key !== last) { last = key; game = data; render(); }
 }
 
-document.getElementById("back").onclick = () => { gameId = null; last = ""; refresh().catch(fail); };
+document.getElementById("back").onclick = () => go("home");
+document.getElementById("title").onclick = () => go("home");
+document.getElementById("gear").onclick = openSettings;
+document.getElementById("mute").onclick = () => {
+  const on = !(settings.music || settings.effects);
+  settings.music = settings.effects = on;
+  change("music", on);
+};
 document.getElementById("out").onclick = () => {
-  if (!confirm("Sign out? There is no password yet, so you can't get this username back.")) return;
-  store.set("oiltofly", null); token = me = gameId = null; last = ""; refresh(); };
+  if (!confirm(t("Sign out? There is no password yet, so you can't get this username back."))) return;
+  store.set("oiltofly", null); token = me = gameId = null; screen = "home"; last = ""; refresh(); };
 
+applySettings();
 (async () => {
   catalog = await api("/maps");
   map = catalog.maps.world;

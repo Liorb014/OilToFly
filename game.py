@@ -26,7 +26,7 @@ def new_game(player_ids, map_id="world", length="normal"):
     for pid in player_ids:
         state["players"][str(pid)] = {
             "hand": [deck.pop() for _ in range(4)], "planes": planes(map_id, length), "score": 0, "tickets": [],
-            "offer": [tickets.pop() for _ in range(3)], "routes": [],
+            "offer": [tickets.pop() for _ in range(3)], "routes": [], "done": [],
         }
     _refill(state)
     return state
@@ -132,6 +132,19 @@ def longest_path(routes, route_ids):
     return max((walk(city, frozenset()) for city in links), default=0)
 
 
+def _score_tickets(state, pid):
+    """Pay for tickets the moment their two cities are linked, in either direction. Returns the points."""
+    board, me = MAPS[state["map"]], state["players"][str(pid)]
+    done, gained = me.setdefault("done", []), 0
+    for t in me["tickets"]:
+        a, b, points = board["tickets"][t]
+        if t not in done and connected(board["routes"], me["routes"], a, b):
+            done.append(t)
+            gained += points
+    me["score"] += gained
+    return gained
+
+
 def _finish(state):
     state["phase"] = "finished"
     routes, tickets = MAPS[state["map"]]["routes"], MAPS[state["map"]]["tickets"]
@@ -139,11 +152,14 @@ def _finish(state):
     best_length = max(lengths.values())
     results = []
     for pid, p in state["players"].items():
-        done = [t for t in p["tickets"] if connected(routes, p["routes"], tickets[t][0], tickets[t][1])]
-        ticket_points = sum(tickets[t][2] if t in done else -tickets[t][2] for t in p["tickets"])
+        _score_tickets(state, int(pid))  # anything not paid yet
+        done = p["done"]
+        gained = sum(tickets[t][2] for t in done)
+        lost = sum(tickets[t][2] for t in p["tickets"] if t not in done)
+        ticket_points = gained - lost
         bonus = LONGEST_BONUS if best_length and lengths[pid] == best_length else 0
-        route_points = p["score"]
-        p["score"] += ticket_points + bonus
+        route_points = p["score"] - gained
+        p["score"] += bonus - lost
         results.append({"player_id": int(pid), "route_points": route_points, "ticket_points": ticket_points,
                         "longest": lengths[pid], "bonus": bonus, "completed": len(done), "total": p["score"]})
     results.sort(key=lambda r: (r["total"], r["completed"], r["bonus"]), reverse=True)
@@ -173,12 +189,14 @@ def apply(state, pid, move):
         me["tickets"] += keep
         state["ticket_deck"][:0] = [t for t in me["offer"] if t not in keep]  # to the bottom
         me["offer"] = []
+        gained = _score_tickets(state, pid)  # a new ticket may already be linked
+        done_text = f" and completed a ticket (+{gained})" if gained else ""
         if state["phase"] == "setup":
             if not any(p["offer"] for p in state["players"].values()):
                 state["phase"] = "play"
         else:
             _end_turn(state)
-        return f"kept {len(keep)} tickets"
+        return f"kept {len(keep)} tickets{done_text}"
 
     if state["phase"] != "play":
         raise RuleError("Waiting for everyone to choose tickets")
@@ -227,9 +245,10 @@ def apply(state, pid, move):
         me["routes"].append(route_id)
         state["owners"][str(route_id)] = pid
         state["passes"] = 0
+        gained = _score_tickets(state, pid)
         _refill(state)
         _end_turn(state)
-        return f"claimed {route['a']} - {route['b']}"
+        return f"claimed {route['a']} - {route['b']}" + (f" and completed a ticket (+{gained})" if gained else "")
 
     if kind == "draw_tickets":
         if not state["ticket_deck"]:
@@ -273,6 +292,7 @@ def view(state, viewer_id):
         "me": {"hand": me["hand"], "offer": [ticket(t) for t in me["offer"]],
                "tickets": [{**ticket(t), "done": connected(board["routes"], me["routes"], *board["tickets"][t][:2])}
                            for t in me["tickets"]]},
-        "revealed": {pid: [ticket(t) for t in p["tickets"]] for pid, p in state["players"].items()}
+        "revealed": {pid: [{**ticket(t), "done": connected(board["routes"], p["routes"], *board["tickets"][t][:2])}
+                           for t in p["tickets"]] for pid, p in state["players"].items()}
         if finished else None,
     }

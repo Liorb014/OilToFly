@@ -1,4 +1,5 @@
 from itertools import combinations
+import heapq
 import os
 import random
 import secrets
@@ -94,6 +95,55 @@ def test_no_two_routes_cross():
         pieces = [(r["id"], a, b) for r in m["routes"] for a, b in zip(r["lines"][0], r["lines"][0][1:])]
         for (i, a, b), (j, c, d) in combinations(pieces, 2):
             assert i == j or not (side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0), (key, i, j)
+
+
+def ways(routes, a, b):
+    """The route ids of one shortest way from a to b, in travel order."""
+    todo, seen = [(0, a, [])], set()
+    while todo:
+        total, city, path = heapq.heappop(todo)
+        if city == b:
+            return path
+        if city not in seen:
+            seen.add(city)
+            for r in routes:
+                if city in (r["a"], r["b"]):
+                    other = r["b"] if city == r["a"] else r["a"]
+                    heapq.heappush(todo, (total + r["length"], other, path + [r["id"]]))
+
+
+@pytest.mark.parametrize("map_id", list(maps.MAPS))
+def test_every_ticket_pays_its_distance_from_either_end(map_id):
+    m = maps.MAPS[map_id]
+    for t, (a, b, points) in enumerate(m["tickets"]):
+        path = ways(m["routes"], a, b)
+        assert points == sum(m["routes"][i]["length"] for i in path)
+        for order in (path, path[::-1], path[1::2] + path[::2]):  # from a, from b, from the middle
+            state = game.new_game([1, 2], map_id)
+            state["phase"] = "play"
+            me = state["players"]["1"]
+            me.update(tickets=[t], offer=[])
+            for step, route_id in enumerate(order):
+                state["turn"] = 0
+                me.update(hand=["wild"] * 6, planes=30)
+                before = me["score"]
+                text = game.apply(state, 1, {"type": "claim", "route": route_id, "color": "wild"})
+                linked = game.connected(m["routes"], me["routes"], a, b)
+                paid = points if linked and "completed" in text else 0
+                assert me["score"] - before == game.POINTS[m["routes"][route_id]["length"]] + paid
+            assert me["done"] == [t] and game.view(state, 1)["me"]["tickets"][0]["done"]
+            game._finish(state)
+            result = next(r for r in state["results"] if r["player_id"] == 1)
+            assert result["ticket_points"] == points and result["total"] == me["score"]
+            assert result["route_points"] == sum(game.POINTS[m["routes"][i]["length"]] for i in path)
+
+
+def test_signs_and_continent_names_never_touch():
+    for key, m in maps.MAPS.items():
+        boxes = [(x, y, w, 44) for x, y, w in m["labels"].values()]
+        boxes += [(x, y, len(name) * 27 + 16, 44) for name, x, y in m["areas"]]
+        for p, q in combinations(boxes, 2):
+            assert abs(p[0] - q[0]) >= (p[2] + q[2]) / 2 + 8 or abs(p[1] - q[1]) >= (p[3] + q[3]) / 2 + 8, (key, p, q)
 
 
 def test_longest_path():
