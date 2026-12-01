@@ -91,6 +91,12 @@ def _can_pass(state, pid):
                 or state["ticket_deck"] or _can_claim_any(state, pid))
 
 
+def _map_is_full(state):
+    """No unclaimed route is short enough for anybody's remaining planes."""
+    most = max(p["planes"] for p in state["players"].values())
+    return not any(str(r["id"]) not in state["owners"] and r["length"] <= most for r in MAPS[state["map"]]["routes"])
+
+
 def _end_turn(state):
     state["drawn"] = 0
     pid = current(state)
@@ -98,7 +104,7 @@ def _end_turn(state):
         state["final_turns"] -= 1
         if state["final_turns"] == 0:
             return _finish(state)
-    elif state["players"][str(pid)]["planes"] <= LAST_ROUND_AT:
+    elif state["players"][str(pid)]["planes"] <= LAST_ROUND_AT or _map_is_full(state):
         state["final_turns"] = len(state["order"])  # everyone, this player included, plays once more
     state["turn"] = (state["turn"] + 1) % len(state["order"])
 
@@ -161,7 +167,10 @@ def _finish(state):
         route_points = p["score"] - gained
         p["score"] += bonus - lost
         results.append({"player_id": int(pid), "route_points": route_points, "ticket_points": ticket_points,
-                        "longest": lengths[pid], "bonus": bonus, "completed": len(done), "total": p["score"]})
+                        "longest": lengths[pid], "bonus": bonus, "completed": len(done), "total": p["score"],
+                        # every route with its points, so players can check the sum
+                        "claimed": [[routes[i]["a"], routes[i]["b"], routes[i]["length"], POINTS[routes[i]["length"]]]
+                                    for i in p["routes"]]})
     results.sort(key=lambda r: (r["total"], r["completed"], r["bonus"]), reverse=True)
     state["results"] = results
 

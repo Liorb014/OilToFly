@@ -14,19 +14,22 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose or Kuberne
 ## Rules (proposed defaults, change as you like)
 - Choose a map (World, Europe, Asia, Africa, North America, South America) and a Quick or Normal game.
   The host can change both until the game starts.
-- Each player starts with planes (the number depends on the map; quick games use 60%), 4 fuel cards and 3 destination tickets (keep at least 2).
+- Each player starts with 48 planes (29 in a quick game), 4 fuel cards and 3 destination tickets (keep at least 2).
 - On your turn do ONE of:
   - Draw 2 fuel cards (face-up or from the deck). A face-up wild counts as both.
   - Claim a route by paying one card per plane in the route's color. Wilds replace any color.
   - Take 3 new tickets and keep at least 1.
 - Route points by length 1-6: 1, 2, 4, 7, 10, 15.
-- When someone ends a turn with 2 planes or fewer, everyone plays one last turn.
+- When someone ends a turn with 2 planes or fewer, or no free route is short enough for anyone, everyone plays
+  one last turn.
 - A ticket pays as soon as your routes link its two cities (any direction, any order). It is worth the barrels
   on the shortest way between them. Unfinished tickets are subtracted at the end.
   The longest continuous path gets +10.
 - Ties: most completed tickets, then longest path; still equal means a draw.
 - No double routes: each route belongs to one player. Routes never cross; they only meet at cities.
 - On the map, each oil barrel on a route is one fuel card (and one plane) needed to claim it.
+- The end screen has a "How the points add up" dropdown for every player (routes by length, tickets, bonus).
+- Looks: a globe with circling planes on the welcome page; waves and ships in the sea of every map.
 
 ## Files
 - `game.py` rules (numbers such as PLANES and POINTS are at the top)

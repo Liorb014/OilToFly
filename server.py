@@ -146,7 +146,7 @@ def index():
 @app.get("/maps")
 def all_maps():
     return {"colors": maps.COLORS, "maps": {
-        key: {**{k: m[k] for k in ("name", "wrap", "size", "land", "areas", "cities", "countries", "labels", "routes")},
+        key: {**{k: m[k] for k in ("name", "wrap", "size", "land", "areas", "cities", "countries", "labels", "routes", "ships")},
               "planes": {length: maps.planes(key, length) for length in maps.LENGTHS}}
         for key, m in maps.MAPS.items()}}
 

@@ -172,10 +172,56 @@ def test_nothing_on_the_map_touches(map_id):
     for route_id, barrel in barrels:
         assert not any(i != route_id and line_enters(p, q, barrel, 5) for i, p, q in lines), ("barrel and line", route_id)
         assert all(gap_to(city, barrel) >= 13 for city in m["cities"].values()), ("barrel and city dot", route_id)
+    for x, y in m["ships"]:
+        ship = (x - 40, y - 34, x + 40, y + 30)
+        assert not any(near(ship, sign, 6) for sign in signs), ("ship and name", x, y)
+        assert not any(near(ship, barrel, 6) for _, barrel in barrels), ("ship and barrel", x, y)
+        assert not any(line_enters(p, q, ship, 8) for _, p, q in lines), ("ship and line", x, y)
+        assert all(gap_to(city, ship) >= 14 for city in m["cities"].values()), ("ship and city", x, y)
     for route in m["routes"]:
         for name, city in m["cities"].items():
             if name not in (route["a"], route["b"]):
                 assert not any(i == route["id"] and line_enters(p, q, (*city, *city), 20) for i, p, q in lines), (name, route["id"])
+
+
+def test_route_points_table_and_the_end_breakdown():
+    assert game.POINTS == {1: 1, 2: 2, 3: 4, 4: 7, 5: 10, 6: 15}
+    routes = maps.MAPS["world"]["routes"]
+    four, five = (next(r for r in routes if r["length"] == n) for n in (4, 5))
+    state = game.new_game([1, 2], "world")
+    state["phase"] = "play"
+    me = state["players"]["1"]
+    me.update(tickets=[], offer=[])
+    for route in (four, five):
+        state["turn"] = 0
+        me["hand"] = ["wild"] * 6
+        game.apply(state, 1, {"type": "claim", "route": route["id"], "color": "wild"})
+    game._finish(state)
+    result = next(r for r in state["results"] if r["player_id"] == 1)
+    assert [row[2:] for row in result["claimed"]] == [[4, 7], [5, 10]]
+    assert result["route_points"] == 17 == sum(row[3] for row in result["claimed"])
+
+
+@pytest.mark.parametrize("map_id", list(maps.MAPS))
+def test_big_maps_have_48_planes_and_the_game_ends_when_the_map_is_full(map_id):
+    m = maps.MAPS[map_id]
+    assert maps.planes(map_id, "normal") == 48 and len(m["cities"]) >= 30 and sum(r["length"] for r in m["routes"]) >= 160
+    state = game.new_game([1, 2, 3, 4, 5], map_id)
+    state["phase"] = "play"
+    for p in state["players"].values():
+        p["offer"] = []
+    for route in m["routes"][:-1]:
+        state["owners"][str(route["id"])] = 2
+    game._end_turn(state)
+    assert state["final_turns"] is None  # one route is still free
+    state["owners"][str(m["routes"][-1]["id"])] = 2
+    game._end_turn(state)
+    assert state["final_turns"] == 5
+
+
+def test_world_has_one_city_each_in_usa_canada_and_greenland():
+    countries = list(maps.MAPS["world"]["countries"].values())
+    assert [countries.count(c) for c in ("USA", "CANADA", "GREENLAND")] == [1, 1, 1]
 
 
 def test_longest_path():
