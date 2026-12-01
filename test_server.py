@@ -1,3 +1,4 @@
+from itertools import combinations
 import os
 import random
 import secrets
@@ -87,10 +88,20 @@ def test_map_is_consistent(map_id):
     assert all(game.connected(m["routes"], every, a, b) for a, b, _ in m["tickets"])
 
 
+def test_no_two_routes_cross():
+    side = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    for key, m in maps.MAPS.items():
+        pieces = [(r["id"], a, b) for r in m["routes"] for a, b in zip(r["lines"][0], r["lines"][0][1:])]
+        for (i, a, b), (j, c, d) in combinations(pieces, 2):
+            assert i == j or not (side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0), (key, i, j)
+
+
 def test_longest_path():
     routes = maps.MAPS["world"]["routes"]
-    ids = {(r["a"], r["b"]): r["id"] for r in routes}
-    triangle = [ids["London", "Madrid"], ids["Madrid", "Tel Aviv"], ids["London", "Tel Aviv"]]
+    ids = {frozenset((r["a"], r["b"])): r["id"] for r in routes}
+    cities = sorted({c for r in routes for c in (r["a"], r["b"])})
+    triangle = next([ids[frozenset(p)] for p in pairs] for pairs in (list(combinations(t, 2)) for t in combinations(cities, 3))
+                    if all(frozenset(p) in ids for p in pairs))
     assert game.longest_path(routes, triangle) == sum(routes[i]["length"] for i in triangle)
     assert game.longest_path(routes, []) == 0
 

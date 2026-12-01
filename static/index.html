@@ -31,9 +31,9 @@
   }
   svg { width:100%; height:auto; background:#0b1524; border-radius:10px; border:1px solid var(--line) }
   /* zoomable map */
-  .mapwrap { position:relative; margin-bottom:12px; touch-action:pan-x pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
-  .mapwrap > svg { display:block; background:#33566b; border:3px solid #24180c; border-radius:14px }
-  .mapwrap.wide { touch-action:pan-y; cursor:grab } .mapwrap.zoomed { touch-action:none; cursor:grab }
+  .mapwrap { position:relative; margin-bottom:12px; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+  .mapwrap:active { cursor:grabbing }
+  .mapwrap > svg { display:block; background:#4d93b8; border:3px solid #24180c; border-radius:14px }
   .zoombar { position:absolute; right:8px; top:8px; display:flex; gap:6px }
   .zoombar button { min-width:38px; height:36px; background:#18283fe6; font-weight:700 }
   @media (max-width:900px) { .zoombar { position:static; justify-content:flex-end; margin-top:6px } }
@@ -140,6 +140,7 @@
 <div id="error" role="alert"></div>
 <script>
 const PLAYER_COLORS = ["#ff5fa2","#00d1c1","#ff8a3d","#a98bff","#a6e22e"];
+const SEA = "#4d93b8";
 const FUEL = {red:"#d64545",blue:"#2f7de1",green:"#2f9e5b",yellow:"#e8c22e",black:"#252b35",white:"#e9edf2",any:"transparent"};
 const main = document.getElementById("main");
 let catalog, map, me, token, gameId, game, last = "", picked = null, kept = new Set(), busy = false, seenHand = null, stampSeen = null, polling = false;
@@ -256,7 +257,7 @@ function flightTicket(t, {tag = "div", extra = null, stamp = null, on = false} =
 }
 
 // ---------------- map zoom: mouse wheel, pinch, drag and buttons
-const MIN_ZOOM = .5, MAX_ZOOM = 6;
+const MIN_ZOOM = .4, MAX_ZOOM = 6;
 let zoom = {cx:0, cy:0, k:1}, zoomFor = null, dragged = false, lastTouch = null, mapHeight = 0;
 const touches = new Map();
 const mapSvg = () => document.querySelector(".mapwrap > svg");
@@ -281,12 +282,10 @@ function applyZoom() {
     zoom = {cx:W / 2, cy:H / 2, k:phone ? Math.min(Math.max(v.x, v.y) / Math.min(v.x, v.y), 3.2) : 1};
   }
   const {units, width:vw, height:vh} = mapView(svg), w = vw * units, h = vh * units;
-  zoom.cx = w >= W ? W / 2 : Math.min(Math.max(zoom.cx, w / 2), W - w / 2);
-  zoom.cy = h >= H ? H / 2 : Math.min(Math.max(zoom.cy, h / 2), H - h / 2);
+  // Like an island on an open sea: drag anywhere, but the middle of the screen always stays over the board.
+  zoom.cx = Math.min(Math.max(zoom.cx, 0), W);
+  zoom.cy = Math.min(Math.max(zoom.cy, 0), H);
   svg.setAttribute("viewBox", `${zoom.cx - w / 2} ${zoom.cy - h / 2} ${w} ${h}`);
-  const wrap = svg.parentNode, tall = h < H - 1, wide = w < W - 1;
-  wrap.classList.toggle("zoomed", tall);
-  wrap.classList.toggle("wide", wide && !tall);
 }
 
 // Zoom by factor, keeping the point under (clientX, clientY) where it is.
@@ -316,7 +315,7 @@ function zoomableMap(board) {
   const wrap = el("div", {class:"mapwrap"}, svg,
     el("div", {class:"zoombar"},
       button("+", "Zoom in", () => zoomAt(1.4)), button("\u2212", "Zoom out", () => zoomAt(1 / 1.4)),
-      button("\u2922", "Show whole map", () => { zoom.k = 1; applyZoom(); })));
+      button("\u2922", "Show whole map", () => { zoom = {cx:map.size[0] / 2, cy:map.size[1] / 2, k:1}; applyZoom(); })));
   wrap.addEventListener("wheel", e => {
     e.preventDefault();
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
@@ -503,7 +502,7 @@ function drawMap(board) {
   const [W, H] = map.size;
   const svg = el("svg:svg", {viewBox:`0 0 ${W} ${H}`, role:"img", "aria-label":"Route map"},
     drumPaints([...Object.entries(FUEL).filter(([k]) => k !== "any").map(([, c]) => c), ANY_DRUM, ...PLAYER_COLORS]),
-    el("svg:rect", {x:0, y:0, width:W, height:H, rx:22, fill:"#4d93b8", stroke:"#e8d9ac", "stroke-width":5}),
+    el("svg:rect", {x:-5 * W, y:-5 * H, width:11 * W, height:11 * H, fill:SEA}),
     drawLand(map),
     map.areas.map(([name, x, y]) => el("svg:text", {x, y, "text-anchor":"middle", fill:"#fff", stroke:"#4a3a24", "stroke-width":6,
       "paint-order":"stroke", opacity:.6, "font-size":34, "font-weight":900, "letter-spacing":5, "pointer-events":"none"}, name)));
