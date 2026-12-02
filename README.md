@@ -30,14 +30,14 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose or Kuberne
 - On the map, each oil barrel on a route is one fuel card (and one plane) needed to claim it.
 - The end screen has a "How the points add up" dropdown for every player (routes by length, tickets, bonus).
 - Game screen: the map and your tickets/card bank are on top; your hand starts level with the moves log below (the page scrolls if needed). Drag the bars to resize and the dots to move panels between the two right-hand columns (saved per browser).
-- Maps look like a Ticket to Ride board: plain paper-coloured territories (one per city, the city in its middle) with thin straight borders and a dark coast, so the colourful routes stand out. Names, barrels and lines keep clear gaps (checked by the tests). Other map colours can be picked in Settings.
+- Maps look like a real atlas: real coastlines and country borders (gently stretched so the cities have room), soft country colours, blue sea with shallow water along the coasts. The routes are straight and clean on top. Names, barrels and lines keep clear gaps (checked by the tests). Other map colours can be picked in Settings.
 - Sounds: a soft tick when the turn passes to someone else, a cabin "ding-dong" when it is your turn.
 - Looks: a globe with circling planes on the welcome page; waves and ships in the sea of every map.
 
 ## Files
 - `game.py` rules (numbers such as PLANES and POINTS are at the top)
-- `maps.json` all maps, made by an offline generator, not by hand: territories (Voronoi cells on simplified Natural Earth land,
-  public domain), cities in the middle of them, routes (planar, straight, single or double), barrel positions, signs,
+- `maps.json` all maps, made by an offline generator, not by hand: real countries (Natural Earth,
+  public domain, stretched around the cities), cities in the middle of them, routes (planar, straight, single or double), barrel positions, signs,
   tickets, planes (`maps.py` loads it). Moving a city or changing a route also means updating its barrel positions.
 - `server.py` accounts, lobby; `db.py` saving (SQLite locally, PostgreSQL online); `limits.py` abuse limits
 - `static/index.html` welcome menu, game screen, settings (looks, music, sounds), English and Hebrew.

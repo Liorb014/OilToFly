@@ -223,15 +223,15 @@
 <dialog id="dialog"></dialog>
 <script>
 // ---------------- settings, saved in this browser
-const DEFAULTS = {v:3, lang:"en", music:true, musicVolume:35, effects:true, effectsVolume:70, cardSounds:true, routeSounds:true,
+const DEFAULTS = {v:4, lang:"en", music:true, musicVolume:35, effects:true, effectsVolume:70, cardSounds:true, routeSounds:true,
   alertSounds:true, mapStyle:"classic", table:"sunset", areaNames:true, animations:true};
 const store = { get:k=>{try{return localStorage.getItem(k)}catch{return null}},
                 set:(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}} };
 const settings = {...DEFAULTS};
 try {
   const saved = JSON.parse(store.get("oiltofly-settings")) || {};
-  if (saved.v !== 3) delete saved.mapStyle;   // everyone gets the new colors once
-  Object.assign(settings, saved, {v:3});
+  if (saved.v !== 4) delete saved.mapStyle;   // everyone gets the new colors once
+  Object.assign(settings, saved, {v:4});
 } catch {}
 const saveSettings = () => store.set("oiltofly-settings", JSON.stringify(settings));
 
@@ -446,7 +446,7 @@ for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => star
 // ---------------- the game
 const PLAYER_COLORS = ["#ff5fa2","#00d1c1","#ff8a3d","#a98bff","#a6e22e"];
 // Looks the player can change.
-const MAP_STYLES = {classic:{name:"Classic", sea:"#cfd6dc", land:c => c}, lagoon:{name:"Lagoon", sea:"#2aa9c4", land:c => c}, ocean:{name:"Ocean", sea:"#4d93b8", land:c => c}, night:{name:"Night", sea:"#16233c", land:c => shade(c, -.38)},
+const MAP_STYLES = {classic:{name:"Classic", sea:"#a9d1e3", land:c => c}, lagoon:{name:"Lagoon", sea:"#2aa9c4", land:c => c}, ocean:{name:"Ocean", sea:"#4d93b8", land:c => c}, night:{name:"Night", sea:"#16233c", land:c => shade(c, -.38)},
   paper:{name:"Old paper", sea:"#b9a67d", land:c => shade(c, .18)}};
 const TABLES = {sunset:["Sunset", "#251a4a", "#33285e", "#66559c", "#12707f"],
   navy:["Navy", "#0f1b2d", "#18283f", "#2b4163"], green:["Green felt", "#0f2a1f", "#17402f", "#2d664c"],
@@ -951,11 +951,13 @@ function smooth(points) {
   return d;
 }
 
-// Plain board land like Ticket to Ride: pale territories with thin straight borders and a dark coast, so the routes stand out.
+// A real map: soft coloured countries with dashed borders, shallow water along the coasts and a firm coastline.
 function drawLand(m, thin = false) {
-  return el("svg:g", {class:"land", "stroke-linejoin":"miter"},
-    m.land.map(([color, d]) => el("svg:path", {d, fill:mapStyle().land(color), stroke:thin ? "none" : "#8d8a84", "stroke-width":1.6})),
-    el("svg:path", {d:m.coast, fill:"none", stroke:"#3a3a3a", "stroke-width":thin ? 12 : 3.5}));
+  return el("svg:g", {class:"land", "stroke-linejoin":"round"},
+    thin ? null : [el("svg:path", {d:m.coast, fill:"none", stroke:"#fff", "stroke-width":34, opacity:.22}),
+      el("svg:path", {d:m.coast, fill:"none", stroke:"#fff", "stroke-width":16, opacity:.25})],
+    m.land.map(([color, d]) => el("svg:path", {d, fill:mapStyle().land(color), stroke:thin ? "none" : "#a08f78", "stroke-width":1.6, "stroke-dasharray":"7 4"})),
+    el("svg:path", {d:m.coast, fill:"none", stroke:"#5b4a36", "stroke-width":thin ? 10 : 2.6}));
 }
 
 // Mix a "#rrggbb" color with white (t > 0) or black (t < 0).
