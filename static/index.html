@@ -15,6 +15,7 @@
   button { cursor:pointer } button:disabled { opacity:.4; cursor:default }
   button.primary { background:var(--accent); color:#1b1300; border-color:var(--accent); font-weight:600 }
   .box { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px }
+  .box-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px } .box-head h2 { margin:0 }
   .narrow { max-width:640px; margin:24px auto; padding:0 16px }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center }
   .game { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:12px; padding:12px; align-items:start }
@@ -1143,7 +1144,8 @@ function render() {
     const count = c => board.me.hand.filter(x => x === c).length;
     const choices = (r.color === "any" ? [...catalog.colors, "wild"] : [r.color]).filter(c =>
       (c === "wild" ? count("wild") : count(c) + count("wild")) >= r.length && (c === "wild" || r.color !== "any" || count(c) > 0));
-    slots.route.push(box(t("Selected route"), el("button", {style:"float:right;margin-top:-28px", onclick:() => { picked = null; render(); }}, t("Close")), el("p", {}, t(r.length > 1 ? "{a} – {b}: {n} barrels, {color}" : "{a} – {b}: 1 barrel, {color}", {a:nm(r.a), b:nm(r.b), n:r.length, color:t(r.color === "any" ? "any one color" : r.color)})),
+    slots.route.push(el("section", {class:"box"}, el("div", {class:"box-head"}, el("h2", {}, t("Selected route")),
+        el("button", {onclick:() => { picked = null; render(); }}, t("Close"))), el("p", {},t(r.length > 1 ? "{a} – {b}: {n} barrels, {color}" : "{a} – {b}: 1 barrel, {color}", {a:nm(r.a), b:nm(r.b), n:r.length, color:t(r.color === "any" ? "any one color" : r.color)})),
       owner !== undefined ? el("p", {}, t("Taken by {name}", {name:nameOf(owner)}))
       : closedLane(board, r) ? el("p", {class:"muted"}, t(board.owners[r.twin] === me.id ? "You cannot take both lanes of a double route." : "Double route: with fewer than 4 players only one lane can be used."))
       : !canAct || mustDraw ? el("p", {class:"muted"}, t("You can claim at the start of your turn."))
