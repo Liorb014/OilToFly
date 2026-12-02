@@ -18,14 +18,45 @@
   .narrow { max-width:640px; margin:24px auto; padding:0 16px }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center }
   .game { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:12px; padding:12px; align-items:start }
-  .turnbar, .o-map { grid-column:1 / -1; min-width:0 }
+  .turnbar { grid-column:1 / -1; min-width:0 }
+  .left { min-width:0 } .split, .grip { display:none }
   .o-map .mapwrap { margin-bottom:0 }
   @media (min-width:901px) { .o-route { position:fixed; right:16px; bottom:16px; width:330px; z-index:5; filter:drop-shadow(0 6px 18px #000c) } .o-route .box { margin:0 } }
   .col { min-width:0 }
   .col .box { margin-bottom:12px }
+  @media (min-width:901px) {   /* the whole table fits one screen: map and hand on the left, cards and tickets on the right */
+    .game { grid-template-columns:minmax(0,1fr) 12px var(--side,340px); grid-template-rows:auto minmax(0,1fr); align-items:stretch; gap:0;
+            height:calc(100vh - var(--top,57px)); min-height:600px; box-sizing:border-box }
+    .turnbar { margin-bottom:10px; padding:8px 10px }
+    .turnbar .banner { padding:6px 12px; margin-bottom:12px } .turnbar .banner h2 { font-size:19px }
+    .turnbar .players { gap:12px 10px; padding:6px 2px 2px }
+    .turnbar .player { display:flex; align-items:center; gap:10px; padding:6px 10px }
+    .turnbar .player.active { border-top-width:3px }
+    .turnbar .player .head { margin:0; flex:1 1 auto; min-width:0 } .turnbar .player .avatar { width:32px; height:32px } .turnbar .player .avatar svg.ico { width:21px; height:21px }
+    .turnbar .player .badge { top:-12px }
+    .turnbar .player .stats { flex:none; display:flex; gap:5px } .turnbar .player .stat { padding:3px 8px; flex-direction:row; gap:5px } .turnbar .player .stat small { display:none }
+    .left { display:flex; flex-direction:column; min-height:0 }
+    .o-map { flex:1 1 0; min-height:140px; position:relative }
+    .o-map .mapwrap { position:absolute; inset:0; margin:0 } .o-map .mapwrap > svg { height:100% }
+    .split { display:block; flex:none; position:relative; touch-action:none; user-select:none }
+    .split::after { content:""; position:absolute; border-radius:4px; background:var(--muted); opacity:.35 }
+    .split.v { cursor:col-resize } .split.v::after { left:4px; right:4px; top:35%; bottom:35% }
+    .split.h { height:12px; cursor:row-resize } .split.h::after { top:4px; bottom:4px; left:35%; right:35% }
+    .split:hover::after, .split.active::after { background:var(--accent); opacity:1 }
+    .o-hand { flex:none; height:var(--handh,215px) }
+    .o-hand .box { height:100%; box-sizing:border-box; margin:0; overflow:hidden; display:flex; flex-direction:column }
+    .o-hand #hand { flex:1; min-height:0; padding:22px 30px 10px }
+    .col { overflow-y:auto; min-height:0; padding-bottom:4px }
+    .o-bank, .o-tickets, .o-log, .o-help { position:relative }
+    .grip { display:block; position:absolute; top:6px; inset-inline-end:8px; z-index:2; padding:2px 6px; cursor:grab; touch-action:none; color:var(--muted); font-size:16px; line-height:1; user-select:none }
+    .grip:hover { color:var(--accent) }
+    .lifted { opacity:.75; outline:2px dashed var(--accent); outline-offset:2px; border-radius:10px }
+    .o-help .desk { display:inline-block }
+  }
+  .o-help .desk { display:none; margin-top:6px }
   @media (max-width:900px) {
     .game { display:flex; flex-direction:column; align-items:stretch }
-    .col { display:contents }
+    .col, .left { display:contents }
     .game .box { margin-bottom:0 }
     .o-map { order:1 } .o-route { order:2 } .o-bank { order:3 } .o-hand { order:4 } .o-tickets { order:5 } .o-log { order:6 } .o-help { order:7 }
   }
@@ -203,6 +234,8 @@ const saveSettings = () => store.set("oiltofly-settings", JSON.stringify(setting
 
 // ---------------- Hebrew. English text is the key; anything missing stays in English.
 const HE = {
+  "Layout":"פריסה", "Reset layout":"איפוס הפריסה", "Drag to resize":"גררו כדי לשנות גודל", "Drag to move":"גררו כדי להזיז",
+  "Drag the bars between the panels to resize them, and the dots in a corner to move a panel.":"גררו את הפסים שבין החלקים כדי לשנות גודל, ואת הנקודות שבפינה כדי להזיז חלק.",
   "How the points add up":"איך מחושבות הנקודות", "{n} barrels: {count} × {points} points":"{n} חביות: {count} × {points} נקודות",
   "Routes":"נתיבים", "Tickets":"כרטיסים", "Longest path bonus":"בונוס הדרך הארוכה", "Total":"סה\"כ", "Lagoon":"לגונה", "Sunset":"שקיעה",
   "Welcome aboard!":"ברוכים הבאים!", "Collect fuel, claim flight routes and fly your tickets.":"אספו דלק, תפסו נתיבי טיסה והשלימו את הכרטיסים.",
@@ -283,7 +316,7 @@ const HE_NAMES = Object.fromEntries((
   "LIBYA=לוב,MADAGASCAR=מדגסקר,MALI=מאלי,MOROCCO=מרוקו,MOZAMBIQUE=מוזמביק,NAMIBIA=נמיביה,NIGER=ניז'ר,SOMALIA=סומליה,SUDAN=סודאן,TANZANIA=טנזניה," +
   "TUNISIA=תוניסיה,ZAMBIA=זמביה,CANADA=קנדה,CUBA=קובה,GUATEMALA=גואטמלה,PANAMA=פנמה,BOLIVIA=בוליביה,CHILE=צ'ילה,COLOMBIA=קולומביה,ECUADOR=אקוודור," +
   "GUYANA=גיאנה,PARAGUAY=פרגוואי,URUGUAY=אורוגוואי,VENEZUELA=ונצואלה,NORTH AMERICA=צפון אמריקה,SOUTH AMERICA=דרום אמריקה,EUROPE=אירופה,AFRICA=אפריקה," +
-  "ASIA=אסיה,OCEANIA=אוקיאניה,World=העולם,Europe=אירופה,Asia=אסיה,Africa=אפריקה,North America=צפון אמריקה,South America=דרום אמריקה"
+  "ASIA=אסיה,World=העולם,Europe=אירופה,Asia=אסיה,Africa=אפריקה,North America=צפון אמריקה,South America=דרום אמריקה"
 ).split(",").map(pair => pair.split("=")));
 
 const hebrew = () => settings.lang === "he";
@@ -366,7 +399,9 @@ const SOUNDS = {
     for (let i = 0; i < 3; i++) { tone(170, at + i * .11, .14, {to:60, volume:.6}); tone(640 + i * 70, at + i * .11, .09, {type:"square", volume:.07}); }
     hiss(at + .3, .8, 300, 2600, .4); tone(110, at + .3, .8, {type:"sawtooth", to:330, volume:.07}); }],
   ticket:["alertSounds", at => [523, 659, 784, 1047].forEach((f, i) => tone(f, at + i * .1, .35, {type:"triangle", volume:.3}))],
-  turn:["alertSounds", at => { tone(660, at, .18, {volume:.3}); tone(880, at + .16, .3, {volume:.3}); }],
+  switch:["alertSounds", at => { tone(330, at, .1, {type:"triangle", volume:.22}); tone(247, at + .11, .16, {type:"triangle", volume:.18}); }],   // the turn passes: a soft tick-tock
+  yourturn:["alertSounds", at => {   // like the "ding-dong" of a plane cabin: it is YOUR turn
+    [[1175, 0, 1], [880, .34, 1.1], [1175, .72, 1.3]].forEach(([f, d, len]) => { tone(f, at + d, len, {volume:.3}); tone(f * 2, at + d, len * .6, {volume:.07}); }); }],
   win:["alertSounds", at => [392, 523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, at + i * .14, i === 6 ? .8 : .22, {type:"triangle", volume:.35}))],
 };
 const played = [];   // names of the last sounds asked for
@@ -411,7 +446,7 @@ const TABLES = {sunset:["Sunset", "#251a4a", "#33285e", "#66559c", "#12707f"],
 const mapStyle = () => MAP_STYLES[settings.mapStyle] || MAP_STYLES.lagoon;
 const FUEL = {red:"#d64545",blue:"#2f7de1",green:"#2f9e5b",yellow:"#e8c22e",black:"#252b35",white:"#e9edf2",any:"transparent"};
 const main = document.getElementById("main");
-let screen = "home", seenMove = null, seenTurn = false, seenPhase = null, catalog, map, me, token, gameId, game, last = "", picked = null, kept = new Set(), busy = false, seenHand = null, stampSeen = null, polling = false;
+let seenCurrent = null, screen = "home", seenMove = null, seenTurn = false, seenPhase = null, catalog, map, me, token, gameId, game, last = "", picked = null, kept = new Set(), busy = false, seenHand = null, stampSeen = null, polling = false;
 const choice = { map:"world", length:"normal" };
 function el(tag, props = {}, ...kids) {
   const node = tag.startsWith("svg:") ? document.createElementNS("http://www.w3.org/2000/svg", tag.slice(4)) : document.createElement(tag);
@@ -525,6 +560,61 @@ function flightTicket(t, {tag = "div", extra = null, stamp = null, on = false} =
 const MIN_ZOOM = .4, MAX_ZOOM = 6;
 let zoom = {cx:0, cy:0, k:1}, zoomFor = null, dragged = false, lastTouch = null, mapHeight = 0;
 const touches = new Map();
+const LAYOUT_DEFAULT = {side:340, hand:215, order:["bank", "tickets", "log", "help"]};
+const layout = {...LAYOUT_DEFAULT, order:[...LAYOUT_DEFAULT.order]};
+try { Object.assign(layout, JSON.parse(store.get("oiltofly-layout")) || {}); } catch {}
+const saveLayout = () => store.set("oiltofly-layout", JSON.stringify(layout));
+const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
+let dragging = false;
+function applyLayout() {
+  const g = document.querySelector(".game");
+  if (!g) return;
+  g.style.setProperty("--side", layout.side + "px"); g.style.setProperty("--handh", layout.hand + "px");
+  g.style.setProperty("--top", (document.querySelector("header")?.offsetHeight || 57) + "px");
+}
+// Follow the mouse until it is released (listening on the window, because the dragged thing may move in the page).
+function dragWith(e, onMove, onDone) {
+  e.preventDefault(); dragging = true;
+  const move = ev => onMove(ev), done = () => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", done); removeEventListener("pointercancel", done);
+    dragging = false; saveLayout(); onDone?.();
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", done); addEventListener("pointercancel", done);
+}
+function splitter(kind) {
+  const bar = el("div", {class:"split " + kind, role:"separator", title:t("Drag to resize")});
+  bar.onpointerdown = e => {
+    const start = {x:e.clientX, y:e.clientY, side:layout.side, hand:layout.hand}, rtl = getComputedStyle(bar).direction === "rtl";
+    bar.classList.add("active");
+    dragWith(e, ev => {
+      if (kind === "v") layout.side = clamp(start.side + (rtl ? ev.clientX - start.x : start.x - ev.clientX), 240, Math.min(620, innerWidth * .6));
+      else layout.hand = clamp(start.hand + start.y - ev.clientY, 190, Math.max(190, innerHeight - 300));
+      applyLayout(); applyZoom();
+    }, () => bar.classList.remove("active"));
+  };
+  return bar;
+}
+// The handle in the corner of a side panel: drag it up or down to put the panel in another place.
+function grip() {
+  const handle = el("span", {class:"grip", title:t("Drag to move"), "aria-hidden":"true"}, "\u283f");
+  handle.onpointerdown = e => {
+    const panel = handle.parentElement, column = panel.parentElement;
+    panel.classList.add("lifted");
+    dragWith(e, ev => {
+      const others = [...column.querySelectorAll(":scope > [data-slot]")].filter(n => n !== panel);
+      const next = others.find(n => ev.clientY < n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2);
+      if (next ? panel.nextElementSibling !== next : column.lastElementChild !== panel) column.insertBefore(panel, next || null);
+    }, () => {
+      panel.classList.remove("lifted");
+      layout.order = [...column.querySelectorAll(":scope > [data-slot]")].map(n => n.dataset.slot); saveLayout();
+    });
+  };
+  return handle;
+}
+function resetLayout() {
+  Object.assign(layout, LAYOUT_DEFAULT, {order:[...LAYOUT_DEFAULT.order]}); saveLayout();
+  if (game?.board) render();
+}
 const mapSvg = () => document.querySelector(".mapwrap > svg");
 
 // How many map units one screen pixel covers. k = 1 shows exactly the whole map.
@@ -538,8 +628,8 @@ function applyZoom() {
   if (!svg) return;
   const [W, H] = map.size, width = svg.clientWidth || 1, phone = innerWidth <= 900;
   const natural = width * H / W;
-  mapHeight = Math.round(phone ? Math.max(natural, Math.min(natural * 3.2, innerHeight * .55)) : Math.max(420, Math.min(natural, innerHeight * .92)));
-  svg.style.height = mapHeight + "px";
+  if (phone) { mapHeight = Math.round(Math.max(natural, Math.min(natural * 3.2, innerHeight * .55))); svg.style.height = mapHeight + "px"; }
+  else { svg.style.height = ""; mapHeight = svg.clientHeight; }   // desktop: the map fills the space the layout gives it
   const key = `${game.id}:${game.map}`;
   if (zoomFor !== key) {   // new map: phones start closer so the pieces are readable
     zoomFor = key;
@@ -566,7 +656,7 @@ function zoomAt(factor, clientX, clientY) {
   zoom.cy += dy * (before - after);
   applyZoom();
 }
-addEventListener("resize", () => { if (game?.board) applyZoom(); });
+addEventListener("resize", () => { if (game?.board) { applyLayout(); applyZoom(); } });
 
 const pinch = () => {
   const [a, b] = [...touches.values()];
@@ -670,7 +760,7 @@ function home() {
         el("button", {class:"choice" + (settings.lang === code ? " on" : ""), onclick:() => change("lang", code)}, label)))));
 }
 
-const openGame = id => { gameId = id; zoomFor = null; mapHeight = 0; seenHand = null; seenMove = null; seenPhase = null; seenTurn = false;
+const openGame = id => { gameId = id; zoomFor = null; mapHeight = 0; seenHand = null; seenMove = null; seenPhase = null; seenTurn = false; seenCurrent = null;
   picked = null; kept.clear(); last = ""; refresh().catch(fail); };
 
 function createScreen() {
@@ -726,6 +816,7 @@ function openSettings() {
     el("div", {class:"setting"}, el("span", {}, t("Map style")), buttons("mapStyle", Object.entries(MAP_STYLES).map(([k, v]) => [k, t(v.name)]))),
     el("div", {class:"setting"}, el("span", {}, t("Table color")), buttons("table", Object.entries(TABLES).map(([k, v]) => [k, t(v[0])]))),
     row("Continent names on the map", check("areaNames")), row("Animations", check("animations")),
+    el("h3", {}, t("Layout")), el("button", {type:"button", onclick:resetLayout}, t("Reset layout")),
     el("h3", {}, t("Sound")),
     row("Music", check("music")), row("Music volume", slider("musicVolume")),
     row("Sound effects", check("effects")), row("Effects volume", slider("effectsVolume")),
@@ -776,9 +867,10 @@ function announce() {
       }
     });
   }
-  if (mine && !seenTurn && seenPhase !== null) play("turn", .5);
+  const current = board.phase === "play" ? board.current_player_id : null;
+  if (seenPhase !== null && current !== null && current !== seenCurrent) play(mine ? "yourturn" : "switch", .4);
   if (board.phase === "finished" && seenPhase && seenPhase !== "finished") play("win", 1.2);
-  seenMove = newest; seenTurn = mine; seenPhase = board.phase;
+  seenMove = newest; seenTurn = mine; seenPhase = board.phase; seenCurrent = current;
 }
 function toast(text) {
   document.querySelector(".toast")?.remove();
@@ -1063,13 +1155,17 @@ function render() {
   slots.log.push(box(t("Recent moves"), log));
   const logTop = document.querySelector(".log")?.scrollTop ?? 0;
 
-  const slot = (name, ...kids) => kids.length ? el("div", {class:`o-${name}`}, kids) : null;
+  const slot = (name, ...kids) => kids.length ? el("div", {class:`o-${name}`, "data-slot":name}, kids) : null;
+  const help = [el("div", {}, el("p", {class:"muted"}, t("Zoom with the mouse wheel or by pinching, and drag to move. Each barrel = 1 fuel card of that color; barrels marked ? take any one color. Click a route to claim it.")),
+    el("p", {class:"muted"}, t("Drag the bars between the panels to resize them, and the dots in a corner to move a panel.")),
+    el("button", {class:"desk", onclick:resetLayout}, t("Reset layout")))];
+  const side = {bank:slots.bank, tickets:slots.tickets, log:slots.log, help};
+  const order = [...layout.order.filter(n => n in side), ...Object.keys(side).filter(n => !layout.order.includes(n))];
   main.replaceChildren(el("div", {class:"game"}, turnbar,
-    slot("map", zoomableMap(board)),
-    el("div", {class:"col"},
-      slot("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand))),
-      slot("help", el("p", {class:"muted"}, t("Zoom with the mouse wheel or by pinching, and drag to move. Each barrel = 1 fuel card of that color; barrels marked ? take any one color. Click a route to claim it.")))),
-    el("div", {class:"col"}, slot("route", ...slots.route), slot("bank", ...slots.bank), slot("tickets", ...slots.tickets), slot("log", ...slots.log))));
+    el("div", {class:"left"}, slot("map", zoomableMap(board)), splitter("h"), slot("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand)))),
+    splitter("v"),
+    el("div", {class:"col"}, slot("route", ...slots.route), order.map(n => side[n].length ? slot(n, ...side[n], grip()) : null))));
+  applyLayout();
   applyZoom();
   log.scrollTop = logTop;
 }
@@ -1081,7 +1177,7 @@ async function refresh() {
   if (!gameId && screen === "home") { const key = `home:${settings.lang}`; if (last !== key) { last = key; home(); } return; }
   if (!me) { const key = `signup:${settings.lang}`; if (last !== key) { last = key; signUp(); } return; }
   if (!gameId) return screen === "create" ? createScreen() : joinScreen();
-  if (touches.size) return;
+  if (touches.size || dragging) return;
   const id = gameId, {stamp} = await api(`/games/${id}/stamp`);
   if (id !== gameId || (last && `${id}:${stamp}` === stampSeen)) return;
   const data = await api(`/games/${id}`);

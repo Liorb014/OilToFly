@@ -29,6 +29,8 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose or Kuberne
 - No double routes: each route belongs to one player. Routes never cross; they only meet at cities.
 - On the map, each oil barrel on a route is one fuel card (and one plane) needed to claim it.
 - The end screen has a "How the points add up" dropdown for every player (routes by length, tickets, bonus).
+- Game screen: map and hand on the left, card bank and tickets on the right; drag the bars to resize and the dots to move panels (saved per browser).
+- Sounds: a soft tick when the turn passes to someone else, a cabin "ding-dong" when it is your turn.
 - Looks: a globe with circling planes on the welcome page; waves and ships in the sea of every map.
 
 ## Files
