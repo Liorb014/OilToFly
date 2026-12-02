@@ -9,7 +9,7 @@ Online board game for 2-5 players, inspired by Ticket to Ride, with its own map 
 Open http://localhost:8000. To play alone as two people, use a second browser or a private window.
 To let others on your Wi-Fi join, add `--host 0.0.0.0` and give them `http://<your-computer-ip>:8000`.
 
-To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose or Kubernetes).
+To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 
 ## Rules (proposed defaults, change as you like)
 - Choose a map (World, Europe, Asia, Africa, North America, South America) and a Quick or Normal game.
@@ -25,7 +25,7 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose or Kuberne
 - A ticket pays as soon as your routes link its two cities (any direction, any order). It is worth the barrels
   on the shortest way between them: at least 4 points and at most 24 (a very far pair gets +1 from 30 barrels and +2 from 38). Unfinished tickets are subtracted at the end.
   The longest continuous path gets +10.
-- Ties: most completed tickets, then longest path; still equal means a draw.
+- Ties: most completed tickets, then the longest path (its length, even when nobody tied gets the bonus); still equal means a draw.
 - Double routes: with 4-5 players both lanes can be used (by different players); with 2-3 players only one lane, and nobody takes both. Routes are straight lines like in Ticket to Ride and never cross; they only meet at cities. Every city has 2-6 neighbours (usually 3-4), about 3 in 10 links are double, and every continent has several ways out.
 - On the map, each oil barrel on a route is one fuel card (and one plane) needed to claim it.
 - The end screen has a "How the points add up" dropdown for every player (routes by length, tickets, bonus).

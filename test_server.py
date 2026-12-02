@@ -244,6 +244,18 @@ def test_world_has_one_city_each_in_usa_canada_and_greenland():
     assert [countries.count(c) for c in ("USA", "CANADA", "GREENLAND")] == [1, 1, 1]
 
 
+def test_ties_go_to_most_tickets_then_longest_path():
+    def finished(*rows):  # (total, completed, longest) for players 1, 2, ...
+        state = {"results": [{"player_id": i, "total": t, "completed": c, "longest": n, "bonus": 0}
+                             for i, (t, c, n) in enumerate(rows, 1)]}
+        state["results"].sort(key=game._rank, reverse=True)
+        return game.winner(state)
+    assert finished((50, 2, 9), (50, 3, 5)) == 2      # more tickets wins
+    assert finished((50, 3, 9), (50, 3, 12)) == 2     # then the longer path, even with no bonus for either
+    assert finished((50, 3, 12), (50, 3, 12)) is None  # still equal: a draw
+    assert finished((51, 0, 0), (50, 9, 30)) == 1     # points come first
+
+
 def test_longest_path():
     routes = maps.MAPS["world"]["routes"]
     ids = {frozenset((r["a"], r["b"])): r["id"] for r in routes}
@@ -292,6 +304,17 @@ def test_moves_are_checked_saved_and_private():
     assert client.get(url).status_code == 401
     assert client.get("/me/games", headers=a).json()[0]["planes"] == maps.planes("world", "normal")
     assert len(client.get(f"{url}/moves", headers=a).json()) == 3
+
+
+def test_my_games_is_capped_but_keeps_unfinished_games(monkeypatch):
+    import db
+    a = player("many")
+    ids = [new_game(a) for _ in range(4)]  # oldest first
+    with db.transaction(write=True) as con:
+        con.execute("UPDATE games SET status = 'finished' WHERE id IN (?, ?)", (ids[2], ids[3]))
+    monkeypatch.setattr(server, "MY_GAMES_LIMIT", 3)
+    listed = [g["id"] for g in client.get("/me/games", headers=a).json()]
+    assert listed == [ids[1], ids[0], ids[3]]  # both waiting games, then the newest finished one
 
 
 def test_opening_tickets_can_be_chosen_at_the_same_time():

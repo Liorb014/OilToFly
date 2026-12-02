@@ -1,13 +1,13 @@
 # Putting OilToFly online
 
-Start with **Option A**. Move to Kubernetes only when one server is no longer enough.
+One server with Docker Compose is the supported setup. See "Bigger than one server" for what is not ready yet.
 
 ## What you need
 - A domain name (for example `oiltofly.example.com`).
 - A Linux server from any cloud provider. 2 CPUs and 4 GB memory is a sensible start.
 - The code in a GitHub repository.
 
-## Option A: one server with Docker Compose
+## One server with Docker Compose
 1. At your domain provider, add an **A record** pointing your domain to the server's IP address.
 2. In the server's firewall open ports 22, 80 and 443 only.
 3. Install Docker Engine with the Compose plugin: https://docs.docker.com/engine/install/
@@ -32,32 +32,11 @@ Restore (this replaces the current data):
     docker compose exec -T db pg_restore -U oiltofly -d oiltofly --clean --if-exists < backups/FILE.dump
     docker compose start app
 
-## Option B: Kubernetes
-Needs: a cluster, `kubectl`, [Traefik](https://doc.traefik.io/traefik/getting-started/install-traefik/),
-[cert-manager](https://cert-manager.io/docs/installation/) and metrics-server (for autoscaling).
-These files do not use ingress-nginx, which was retired in March 2026.
-
-1. Push to the `main` branch. GitHub Actions tests the code and publishes the image to `ghcr.io`.
-   The image is private at first: make the package public, or add an `imagePullSecrets` entry.
-2. Put your domain and email in `k8s/ingress.yaml`.
-3. Create the namespace and passwords (never commit them):
-
-       kubectl create namespace oiltofly
-       PW=$(openssl rand -hex 24)
-       kubectl -n oiltofly create secret generic oiltofly-secrets \
-         --from-literal=POSTGRES_PASSWORD=$PW \
-         --from-literal=DATABASE_URL=postgresql://oiltofly:$PW@postgres:5432/oiltofly
-
-4. `kubectl apply -f k8s/`
-5. Point your domain at Traefik's external IP.
-6. Check: `kubectl -n oiltofly get pods,ingress,certificate`
-
-Update after a new image: `kubectl -n oiltofly rollout restart deployment/oiltofly`.
-Undo: `kubectl -n oiltofly rollout undo deployment/oiltofly` (with `latest` tags, set the image to an earlier
-commit tag instead: `kubectl -n oiltofly set image deployment/oiltofly app=ghcr.io/liorb014/oiltofly:COMMIT`).
-
-For a real launch use a managed PostgreSQL: skip `k8s/postgres.yaml` and put its address in `DATABASE_URL`.
-So that rate limits see each player's real address, set Traefik's service to `externalTrafficPolicy: Local`.
+## Bigger than one server
+Not set up yet: this repository has no Kubernetes files, no GitHub Actions workflow and no load-test script.
+When one server is no longer enough, the usual next steps are a bigger server first (raise `WEB_CONCURRENCY`),
+then a managed PostgreSQL (put its address in `DATABASE_URL`), then several app servers behind one proxy.
+With several app servers, rate limits need a shared store (see Known limits).
 
 ## Capacity
 Load test on a 2-CPU test machine (3-4 server processes plus PostgreSQL 16, the load tester on the same machine,
@@ -69,12 +48,9 @@ no network delay, no HTTPS):
 | 500 | 232 | 1.2 s | 0 |
 | 1000 | 238 | 5.6 s | 1 |
 
-So about 200 active players were smooth and 500 or more were slow on that machine. Measure your own:
-
-    pip install httpx
-    python scripts/loadtest.py http://YOUR-TEST-SERVER --tables 100
-
-Use a test server with the high limits shown at the top of that script, not the live one.
+So about 200 active players were smooth and 500 or more were slow on that machine. The load-test script used for
+these numbers is not in this repository, so measure your own server with any HTTP load tool, against a test
+server (raise `RATE_PER_SECOND` and `RATE_BURST` there), never the live one.
 
 ## Before inviting a crowd
 - [ ] HTTPS works and port 8000 and the database are not reachable from the internet

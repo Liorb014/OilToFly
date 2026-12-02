@@ -181,14 +181,18 @@ def _finish(state):
                         # every route with its points, so players can check the sum
                         "claimed": [[routes[i]["a"], routes[i]["b"], routes[i]["length"], POINTS[routes[i]["length"]]]
                                     for i in p["routes"]]})
-    results.sort(key=lambda r: (r["total"], r["completed"], r["bonus"]), reverse=True)
+    results.sort(key=_rank, reverse=True)
     state["results"] = results
+
+
+def _rank(result):
+    """Ties: most completed tickets, then longest path."""
+    return result["total"], result["completed"], result["longest"]
 
 
 def winner(state):
     first, *rest = state["results"]
-    key = lambda r: (r["total"], r["completed"], r["bonus"])
-    return None if rest and key(rest[0]) == key(first) else first["player_id"]
+    return None if rest and _rank(rest[0]) == _rank(first) else first["player_id"]
 
 
 def apply(state, pid, move):

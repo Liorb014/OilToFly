@@ -1,2 +1,4 @@
-httpx
-pytest
+-r requirements.txt
+# FastAPI's TestClient needs httpx2 (plain httpx still works but is deprecated).
+httpx2==2.17.0
+pytest==9.2.0

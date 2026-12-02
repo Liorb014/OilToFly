@@ -16,6 +16,7 @@ import limits
 import maps
 
 MIN_PLAYERS, MAX_PLAYERS = 2, 5
+MY_GAMES_LIMIT = 50  # newest finished games shown in "My games"; unfinished ones always come first
 
 db.init()
 app = FastAPI(title="OilToFly game server")
@@ -174,7 +175,8 @@ def register(body: NewPlayer, request: Request):
 def my_games(me=Depends(current_player)):
     with db.transaction() as con:
         rows = con.execute("""SELECT g.id, g.name, g.status, p.score, p.planes, g.winner_id FROM participants p
-            JOIN games g ON g.id = p.game_id WHERE p.player_id = ? ORDER BY g.id DESC""", (me["id"],)).fetchall()
+            JOIN games g ON g.id = p.game_id WHERE p.player_id = ?
+            ORDER BY g.status = 'finished', g.id DESC LIMIT ?""", (me["id"], MY_GAMES_LIMIT)).fetchall()
     return [dict(r) for r in rows]
 
 
