@@ -25,6 +25,8 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - A ticket pays as soon as your routes link its two cities (any direction, any order). It is worth the barrels
   on the shortest way between them: at least 4 points and at most 24 (a very far pair gets +1 from 30 barrels and +2 from 38). Unfinished tickets are subtracted at the end.
   The longest continuous path gets +10.
+- Points are secret: during the game each player sees only their own score, and nobody is told when someone
+  else completes a ticket. Everyone's points are shown at the end.
 - Ties: most completed tickets, then the longest path (its length, even when nobody tied gets the bonus); still equal means a draw.
 - Double routes: with 4-5 players both lanes can be used (by different players); with 2-3 players only one lane, and nobody takes both. Routes are straight lines like in Ticket to Ride and never cross; they only meet at cities. Every city has 2-6 neighbours (usually 3-4), about 3 in 10 links are double, and every continent has several ways out.
 - On the map, each oil barrel on a route is one fuel card (and one plane) needed to claim it.
@@ -47,7 +49,7 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - The full game, so it survives a server restart.
 - Per participant: score, planes left, claimed routes, cards, tickets.
 - Every move, with score and planes after it.
-The server checks every move, and never sends one player's cards or tickets to another before the end.
+The server checks every move, and never sends one player's cards, tickets or points to another before the end.
 
 ## Test
     pip install -r requirements-dev.txt

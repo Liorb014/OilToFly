@@ -212,14 +212,13 @@ def apply(state, pid, move):
         me["tickets"] += keep
         state["ticket_deck"][:0] = [t for t in me["offer"] if t not in keep]  # to the bottom
         me["offer"] = []
-        gained = _score_tickets(state, pid)  # a new ticket may already be linked
-        done_text = f" and completed a ticket (+{gained})" if gained else ""
+        _score_tickets(state, pid)  # a new ticket may already be linked
         if state["phase"] == "setup":
             if not any(p["offer"] for p in state["players"].values()):
                 state["phase"] = "play"
         else:
             _end_turn(state)
-        return f"kept {len(keep)} tickets{done_text}"
+        return f"kept {len(keep)} tickets"
 
     if state["phase"] != "play":
         raise RuleError("Waiting for everyone to choose tickets")
@@ -268,10 +267,10 @@ def apply(state, pid, move):
         me["routes"].append(route_id)
         state["owners"][str(route_id)] = pid
         state["passes"] = 0
-        gained = _score_tickets(state, pid)
+        _score_tickets(state, pid)  # only the player sees it, through their own score and tickets
         _refill(state)
         _end_turn(state)
-        return f"claimed {route['a']} - {route['b']}" + (f" and completed a ticket (+{gained})" if gained else "")
+        return f"claimed {route['a']} - {route['b']}"
 
     if kind == "draw_tickets":
         if not state["ticket_deck"]:
@@ -294,7 +293,7 @@ def apply(state, pid, move):
 
 
 def view(state, viewer_id):
-    """The game as one player may see it: no opponents' cards, no deck order."""
+    """The game as one player may see it: no opponents' cards or points, no deck order. All is shown at the end."""
     board = MAPS[state["map"]]
 
     def ticket(t):
@@ -310,7 +309,8 @@ def view(state, viewer_id):
         "tickets_left": len(state["ticket_deck"]), "owners": state["owners"], "drawn": state["drawn"],
         "final_round": state["final_turns"] is not None, "results": state["results"],
         "can_pass": state["phase"] == "play" and current(state) == viewer_id and _can_pass(state, viewer_id),
-        "stats": {pid: {"score": p["score"], "planes": p["planes"], "cards": len(p["hand"]),
+        "stats": {pid: {"score": p["score"] if finished or pid == str(viewer_id) else None,
+                        "planes": p["planes"], "cards": len(p["hand"]),
                         "tickets": len(p["tickets"])} for pid, p in state["players"].items()},
         "me": {"hand": me["hand"], "offer": [ticket(t) for t in me["offer"]],
                "tickets": [{**ticket(t), "done": connected(board["routes"], me["routes"], *board["tickets"][t][:2])}

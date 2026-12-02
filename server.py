@@ -120,10 +120,15 @@ def view(con, game_id, viewer_id):
         """SELECT p.player_id, u.username, u.country, p.seat FROM participants p
            JOIN players u ON u.id = p.player_id WHERE game_id = ? ORDER BY seat""", (game_id,))]
     item["board"] = rules.view(json.loads(row["state"]), viewer_id) if row["state"] else None
-    item["log"] = [dict(r) for r in con.execute(
+    item["log"] = [{**dict(r), "description": told(r["description"])} for r in con.execute(
         "SELECT move_number, player_id, description FROM moves WHERE game_id = ? ORDER BY move_number DESC LIMIT 12",
         (game_id,))]
     return item
+
+
+def told(description):
+    """Points are private until the end; moves saved before that still say when a ticket was completed."""
+    return description.split(" and completed a ticket")[0]
 
 
 def save(con, game_id, state):
@@ -289,7 +294,12 @@ def play_move(game_id: int, body: Move, me=Depends(current_player)):
 @app.get("/games/{game_id}/moves")
 def history(game_id: int, me=Depends(current_player)):
     with db.transaction() as con:
-        find_game(con, game_id)
+        row = find_game(con, game_id)
         require_member(con, game_id, me["id"])
-        return [dict(r) for r in con.execute(
+        moves = [dict(r) for r in con.execute(
             "SELECT * FROM moves WHERE game_id = ? ORDER BY move_number", (game_id,))]
+    for m in moves:  # other players' points stay hidden until the end
+        m["description"] = told(m["description"])
+        if row["status"] != "finished" and m["player_id"] != me["id"]:
+            m["score_after"] = None
+    return moves

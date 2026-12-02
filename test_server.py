@@ -127,10 +127,11 @@ def test_every_ticket_pays_its_distance_from_either_end(map_id):
             for step, route_id in enumerate(order):
                 state["turn"] = 0
                 me.update(hand=["wild"] * 6, planes=30)
-                before = me["score"]
+                before, was_linked = me["score"], game.connected(m["routes"], me["routes"], a, b)
                 text = game.apply(state, 1, {"type": "claim", "route": route_id, "color": "wild"})
+                assert "ticket" not in text  # everyone sees the move; only the player sees the points
                 linked = game.connected(m["routes"], me["routes"], a, b)
-                paid = points if linked and "completed" in text else 0
+                paid = points if linked and not was_linked else 0
                 assert me["score"] - before == game.POINTS[m["routes"][route_id]["length"]] + paid
             assert me["done"] == [t] and game.view(state, 1)["me"]["tickets"][0]["done"]
             game._finish(state)
@@ -299,11 +300,29 @@ def test_moves_are_checked_saved_and_private():
     seen = client.get(url, headers=b).json()
     assert "deck" not in seen["board"] and seen["board"]["revealed"] is None
     assert len(seen["board"]["me"]["hand"]) == 4
-    assert seen["board"]["stats"][str(state["players"][0]["player_id"])]["cards"] == 5
+    a_id, b_id = (p["player_id"] for p in state["players"])
+    assert seen["board"]["stats"][str(a_id)]["cards"] == 5
+    assert seen["board"]["stats"][str(a_id)]["score"] is None  # only a sees a's points
+    assert seen["board"]["stats"][str(b_id)]["score"] == 0
     assert client.get(url, headers=outsider).status_code == 403
     assert client.get(url).status_code == 401
     assert client.get("/me/games", headers=a).json()[0]["planes"] == maps.planes("world", "normal")
     assert len(client.get(f"{url}/moves", headers=a).json()) == 3
+    for m in client.get(f"{url}/moves", headers=b).json():
+        assert (m["score_after"] is None) == (m["player_id"] == a_id)
+
+
+def test_points_are_shown_to_everyone_at_the_end():
+    state = game.new_game([1, 2], "world")
+    for pid in (1, 2):
+        game.apply(state, pid, bot_move(state, pid))
+    state["players"]["1"]["score"] = 9
+    assert game.view(state, 2)["stats"]["1"]["score"] is None
+    assert game.view(state, 1)["stats"]["1"]["score"] == 9
+    game._finish(state)
+    assert game.view(state, 2)["stats"]["1"]["score"] == state["players"]["1"]["score"]
+    with_old_news = "claimed Rome - Paris and completed a ticket (+12)"
+    assert server.told(with_old_news) == "claimed Rome - Paris"
 
 
 def test_my_games_is_capped_but_keeps_unfinished_games(monkeypatch):

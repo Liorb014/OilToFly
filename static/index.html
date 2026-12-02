@@ -275,10 +275,9 @@ const HE = {
   "Zoom in":"התקרבות", "Zoom out":"התרחקות", "Show whole map":"הצגת כל המפה", "Route map":"מפת הנתיבים",
   "ARRIVED":"הגיע", "MISSED":"פוספס", "POINTS":"נקודות", "OILTOFLY AIR":"OILTOFLY AIR", "FLIGHT No. {n}":"טיסה מס' {n}",
   "WINNER":"מנצח", "total points":"סה\"כ נקודות", "routes":"נתיבים", "longest path":"הדרך הארוכה", "bonus":"בונוס",
-  "Ticket completed! +{n}":"כרטיס הושלם! +{n}", "{name} completed a ticket! +{n}":"{name} השלים/ה כרטיס! +{n}",
+  "Ticket completed! +{n}":"כרטיס הושלם! +{n}", "Hidden until the end of the game":"מוסתר עד סוף המשחק",
   "drew from the deck":"משך/ה מהחפיסה", "took a {color} card":"לקח/ה קלף {color}", "claimed {a} – {b}":"תפס/ה את {a} – {b}",
   "kept {n} tickets":"שמר/ה {n} כרטיסים", "drew new tickets":"לקח/ה כרטיסים חדשים", "passed":"דילג/ה",
-  " and completed a ticket (+{n})":" והשלים/ה כרטיס (+{n})",
   "Sign out? There is no password yet, so you can't get this username back.":"לצאת? עדיין אין סיסמה, ולכן לא תוכלו לקבל שוב את שם המשתמש הזה.",
   "Language":"שפה", "Looks":"מראה", "Map style":"סגנון המפה", "Ocean":"אוקיינוס", "Classic":"קלאסי", "Night":"לילה", "Old paper":"נייר ישן",
   "Table color":"צבע השולחן", "Navy":"כחול כהה", "Green felt":"לבד ירוק", "Wood":"עץ", "Charcoal":"פחם",
@@ -333,12 +332,11 @@ const nm = name => (hebrew() && HE_NAMES[name]) || name;
 
 // The server writes moves in English; say them in the chosen language.
 function sayMove(text) {
-  const [, main, gained] = text.match(/^(.*?)(?: and completed a ticket \(\+(\d+)\))?$/);
-  let m, said = t(main);
-  if ((m = main.match(/^took a (\w+) card$/))) said = t("took a {color} card", {color:t(m[1])});
-  else if ((m = main.match(/^claimed (.+?) - (.+)$/))) said = t("claimed {a} – {b}", {a:nm(m[1]), b:nm(m[2])});
-  else if ((m = main.match(/^kept (\d+) tickets$/))) said = t("kept {n} tickets", {n:m[1]});
-  return said + (gained ? t(" and completed a ticket (+{n})", {n:gained}) : "");
+  let m;
+  if ((m = text.match(/^took a (\w+) card$/))) return t("took a {color} card", {color:t(m[1])});
+  if ((m = text.match(/^claimed (.+?) - (.+)$/))) return t("claimed {a} – {b}", {a:nm(m[1]), b:nm(m[2])});
+  if ((m = text.match(/^kept (\d+) tickets$/))) return t("kept {n} tickets", {n:m[1]});
+  return t(text);
 }
 
 const RULES = {
@@ -348,6 +346,7 @@ const RULES = {
     ["Double routes", "Some cities are joined by two parallel routes. With 4 or 5 players both can be used, by two different players. With 2 or 3 players only one of the two can be used, and nobody can take both."],
     ["Route points", "1 barrel = 1, 2 = 2, 3 = 4, 4 = 7, 5 = 10, 6 = 15."],
     ["Tickets", "A ticket is done as soon as your own routes connect its two cities, in any direction and any order. You get the points right away: the longer the trip, the more points. Tickets you don't complete are subtracted at the end."],
+    ["Secret points", "Only you can see your own points while the game is on. Everyone's points are shown at the end."],
     ["The end", "Every player starts with 48 planes (29 in a quick game). When a player has 2 planes or fewer, or no free route is short enough for anyone, everyone plays one more turn. The longest connected path gets 10 bonus points."]],
   he:[["המטרה", "לצבור הכי הרבה נקודות: תפסו נתיבי טיסה והשלימו את הכרטיסים שלכם."],
     ["התחלה", "כל שחקן מקבל 4 קלפי דלק ו-3 כרטיסים. שומרים לפחות 2 כרטיסים."],
@@ -355,6 +354,7 @@ const RULES = {
     ["נתיבים כפולים", "חלק מהערים מחוברות בשני נתיבים מקבילים. עם 4 או 5 שחקנים אפשר להשתמש בשניהם, בידי שני שחקנים שונים. עם 2 או 3 שחקנים אפשר להשתמש רק באחד מהשניים, ואף שחקן לא יכול לקחת את שניהם."],
     ["נקודות על נתיב", "חבית 1 = 1, ‏2 = 2, ‏3 = 4, ‏4 = 7, ‏5 = 10, ‏6 = 15."],
     ["כרטיסים", "כרטיס מושלם ברגע שהנתיבים שלכם מחברים את שתי הערים, מכל כיוון ובכל סדר. הנקודות ניתנות מיד: ככל שהדרך ארוכה יותר, שווה יותר. כרטיס שלא הושלם יורד בסוף."],
+    ["נקודות סודיות", "במהלך המשחק רק אתם רואים את הנקודות שלכם. הנקודות של כולם מוצגות בסוף."],
     ["סיום", "כל שחקן מתחיל עם 48 מטוסים (29 במשחק מהיר). כשלשחקן נשארים 2 מטוסים או פחות, או שלא נשאר נתיב פנוי שמישהו יכול לתפוס, כולם משחקים עוד תור אחד. הדרך המחוברת הארוכה ביותר מקבלת 10 נקודות בונוס."]],
 };
 
@@ -455,7 +455,7 @@ const TABLES = {sunset:["Sunset", "#251a4a", "#33285e", "#66559c", "#12707f"],
 const mapStyle = () => MAP_STYLES[settings.mapStyle] || MAP_STYLES.classic;
 const FUEL = {red:"#d64545",blue:"#2f7de1",green:"#2f9e5b",yellow:"#e8c22e",black:"#252b35",white:"#e9edf2",any:"transparent"};
 const main = document.getElementById("main");
-let seenCurrent = null, screen = "home", seenMove = null, seenTurn = false, seenPhase = null, catalog, map, me, token, gameId, game, last = "", picked = null, kept = new Set(), busy = false, seenHand = null, stampSeen = null, polling = false;
+let seenCurrent = null, screen = "home", seenMove = null, seenTurn = false, seenPhase = null, catalog, map, me, token, gameId, game, last = "", picked = null, kept = new Set(), busy = false, seenHand = null, seenDone = null, stampSeen = null, polling = false;
 const choice = { map:"world", length:"normal" };
 function el(tag, props = {}, ...kids) {
   const node = tag.startsWith("svg:") ? document.createElementNS("http://www.w3.org/2000/svg", tag.slice(4)) : document.createElement(tag);
@@ -774,7 +774,7 @@ function home() {
         el("button", {class:"choice" + (settings.lang === code ? " on" : ""), onclick:() => change("lang", code)}, label)))));
 }
 
-const openGame = id => { gameId = id; zoomFor = null; mapHeight = 0; seenHand = null; seenMove = null; seenPhase = null; seenTurn = false; seenCurrent = null;
+const openGame = id => { gameId = id; zoomFor = null; mapHeight = 0; seenHand = null; seenDone = null; seenMove = null; seenPhase = null; seenTurn = false; seenCurrent = null;
   picked = null; kept.clear(); last = ""; refresh().catch(fail); };
 
 function createScreen() {
@@ -874,13 +874,15 @@ function announce() {
     fresh.forEach((l, i) => {
       if (l.description.startsWith("claimed")) play("claim", i * .5);
       else if (l.description !== "passed") play("card", i * .2);
-      const done = l.description.match(/completed a ticket \(\+(\d+)\)/);
-      if (done) {
-        play("ticket", .9);
-        toast(l.player_id === me.id ? t("Ticket completed! +{n}", {n:done[1]}) : t("{name} completed a ticket! +{n}", {name:nameOf(l.player_id), n:done[1]}));
-      }
     });
   }
+  // Only you hear about your own tickets: other players can't see your points until the end.
+  const done = (board.me?.tickets || []).filter(x => x.done);
+  if (seenDone !== null) done.filter(x => !seenDone.has(x.id)).forEach(x => {
+    play("ticket", .9);
+    toast(t("Ticket completed! +{n}", {n:x.points}));
+  });
+  seenDone = new Set(done.map(x => x.id));
   const current = board.phase === "play" ? board.current_player_id : null;
   if (seenPhase !== null && current !== null && current !== seenCurrent) play(mine ? "yourturn" : "switch", .4);
   if (board.phase === "finished" && seenPhase && seenPhase !== "finished") play("win", 1.2);
@@ -1110,7 +1112,7 @@ function render() {
     : t(mine ? (offer.length ? "Choose your new tickets" : mustDraw ? "Draw your second card" : "Your turn: draw, claim a route, or take tickets")
             : "Watch the map while others play") + (board.final_round ? t(" (final round)") : "");
 
-  const stat = (name, value, label) => el("div", {class:"stat"}, icon(name), el("b", {}, String(value)), el("small", {}, t(label)));
+  const stat = (name, value, label, title) => el("div", {class:"stat", title}, icon(name), el("b", {}, String(value)), el("small", {}, t(label)));
   const current = game.players.find(p => p.player_id === board.current_player_id);
   const headline = board.phase === "finished" ? t("GAME OVER") : board.phase === "setup" ? t("GET READY")
     : mine ? t("\u25b6 YOUR TURN") : t("{name}'S TURN", {name:current.username.toUpperCase()});
@@ -1124,7 +1126,7 @@ function render() {
         el("div", {class:"head"}, el("div", {class:"avatar"}, icon("person")),
           el("div", {}, el("div", {class:"name"}, p.username + (p.player_id === me.id ? t(" (you)") : "")),
             p.country ? el("div", {class:"muted"}, p.country) : null)),
-        el("div", {class:"stats"}, stat("star", s.score, "points"), stat("plane", s.planes, "planes"),
+        el("div", {class:"stats"}, stat("star", s.score ?? "?", "points", s.score === null ? t("Hidden until the end of the game") : null), stat("plane", s.planes, "planes"),
           stat("cards", s.cards, "cards"), stat("ticket", s.tickets, "tickets")));
     })));
 
