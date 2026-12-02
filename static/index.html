@@ -61,7 +61,8 @@
     .game { display:flex; flex-direction:column; align-items:stretch }
     .col, .left { display:contents }
     .game .box { margin-bottom:0 }
-    .o-map { order:1 } .o-route { order:2 } .o-bank { order:3 } .o-hand { order:4 } .o-tickets { order:5 } .o-log { order:6 } .o-help { order:7 }
+    /* tickets right under the map, so the destinations are close to it; a chosen route's claim box still comes first */
+    .o-map { order:1 } .o-route { order:2 } .o-tickets { order:3 } .o-bank { order:4 } .o-hand { order:5 } .o-log { order:6 } .o-help { order:7 }
   }
   svg { width:100%; height:auto; background:#0b1524; border-radius:10px; border:1px solid var(--line) }
   /* zoomable map */
