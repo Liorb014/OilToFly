@@ -25,8 +25,8 @@
   .col { min-width:0 }
   .col .box { margin-bottom:12px }
   @media (min-width:901px) {   /* the whole table fits one screen: map and hand on the left, cards and tickets on the right */
-    .game { grid-template-columns:minmax(0,1fr) 12px var(--side,340px); grid-template-rows:auto minmax(0,1fr); align-items:stretch; gap:0;
-            height:calc(100vh - var(--top,57px)); min-height:600px; box-sizing:border-box }
+    /* the map and the right column (tickets, card bank) share the top row; the hand and the moves log start together below */
+    .game { grid-template-columns:minmax(0,1fr) 12px var(--side,340px); grid-template-rows:auto var(--maph,600px) 12px auto; align-items:stretch; gap:0; box-sizing:border-box }
     .turnbar { margin-bottom:10px; padding:8px 10px }
     .turnbar .banner { padding:6px 12px; margin-bottom:12px } .turnbar .banner h2 { font-size:19px }
     .turnbar .players { gap:12px 10px; padding:6px 2px 2px }
@@ -35,18 +35,20 @@
     .turnbar .player .head { margin:0; flex:1 1 auto; min-width:0 } .turnbar .player .avatar { width:32px; height:32px } .turnbar .player .avatar svg.ico { width:21px; height:21px }
     .turnbar .player .badge { top:-12px }
     .turnbar .player .stats { flex:none; display:flex; gap:5px } .turnbar .player .stat { padding:3px 8px; flex-direction:row; gap:5px } .turnbar .player .stat small { display:none }
-    .left { display:flex; flex-direction:column; min-height:0 }
-    .o-map { flex:1 1 0; min-height:140px; position:relative }
+    .left { display:contents }
+    .o-map { grid-column:1; grid-row:2; min-height:0; position:relative }
     .o-map .mapwrap { position:absolute; inset:0; margin:0 } .o-map .mapwrap > svg { height:100% }
-    .split { display:block; flex:none; position:relative; touch-action:none; user-select:none }
+    .split { display:block; position:relative; touch-action:none; user-select:none }
     .split::after { content:""; position:absolute; border-radius:4px; background:var(--muted); opacity:.35 }
-    .split.v { cursor:col-resize } .split.v::after { left:4px; right:4px; top:35%; bottom:35% }
-    .split.h { height:12px; cursor:row-resize } .split.h::after { top:4px; bottom:4px; left:35%; right:35% }
+    .split.v { grid-column:2; grid-row:2 / 5; cursor:col-resize } .split.v::after { left:4px; right:4px; top:35%; bottom:35% }
+    .split.h { grid-column:1; grid-row:3; height:12px; cursor:row-resize } .split.h::after { top:4px; bottom:4px; left:35%; right:35% }
     .split:hover::after, .split.active::after { background:var(--accent); opacity:1 }
-    .o-hand { flex:none; height:var(--handh,215px) }
+    .o-hand { grid-column:1; grid-row:4; height:var(--handh,215px) }
     .o-hand .box { height:100%; box-sizing:border-box; margin:0; overflow:hidden; display:flex; flex-direction:column }
     .o-hand #hand { flex:1; min-height:0; padding:22px 30px 10px }
-    .col { overflow-y:auto; min-height:0; padding-bottom:4px }
+    .col.top { grid-column:3; grid-row:2 / 4; overflow-y:auto; min-height:0 }
+    .col.bottom { grid-column:3; grid-row:4; min-width:0; padding-top:0 }
+    .col.bottom:empty { display:none }
     .o-bank, .o-tickets, .o-log, .o-help { position:relative }
     .grip { display:block; position:absolute; top:6px; inset-inline-end:8px; z-index:2; padding:2px 6px; cursor:grab; touch-action:none; color:var(--muted); font-size:16px; line-height:1; user-select:none }
     .grip:hover { color:var(--accent) }
@@ -566,17 +568,18 @@ function flightTicket(t, {tag = "div", extra = null, stamp = null, on = false} =
 const MIN_ZOOM = .4, MAX_ZOOM = 6;
 let zoom = {cx:0, cy:0, k:1}, zoomFor = null, dragged = false, lastTouch = null, mapHeight = 0;
 const touches = new Map();
-const LAYOUT_DEFAULT = {side:340, hand:215, order:["tickets", "bank", "log", "help"]};
-const layout = {...LAYOUT_DEFAULT, order:[...LAYOUT_DEFAULT.order]};
-try { Object.assign(layout, JSON.parse(store.get("oiltofly-layout2")) || {}); } catch {}
-const saveLayout = () => store.set("oiltofly-layout2", JSON.stringify(layout));
+const LAYOUT_DEFAULT = {side:340, map:0, top:["tickets", "bank"], bottom:["log", "help"]};   // map 0 = as tall as the screen allows
+const layout = {...LAYOUT_DEFAULT, top:[...LAYOUT_DEFAULT.top], bottom:[...LAYOUT_DEFAULT.bottom]};
+try { Object.assign(layout, JSON.parse(store.get("oiltofly-layout3")) || {}); } catch {}
+const saveLayout = () => store.set("oiltofly-layout3", JSON.stringify(layout));
 const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 let dragging = false;
 function applyLayout() {
   const g = document.querySelector(".game");
   if (!g) return;
-  g.style.setProperty("--side", layout.side + "px"); g.style.setProperty("--handh", layout.hand + "px");
-  g.style.setProperty("--top", (document.querySelector("header")?.offsetHeight || 57) + "px");
+  const top = (document.querySelector("header")?.offsetHeight || 57) + (g.querySelector(".turnbar")?.offsetHeight || 110) + 24;
+  g.style.setProperty("--side", layout.side + "px");
+  g.style.setProperty("--maph", (layout.map || clamp(innerHeight - top - 90, 440, 1500)) + "px");
 }
 // Follow the mouse until it is released (listening on the window, because the dragged thing may move in the page).
 function dragWith(e, onMove, onDone) {
@@ -590,11 +593,11 @@ function dragWith(e, onMove, onDone) {
 function splitter(kind) {
   const bar = el("div", {class:"split " + kind, role:"separator", title:t("Drag to resize")});
   bar.onpointerdown = e => {
-    const start = {x:e.clientX, y:e.clientY, side:layout.side, hand:layout.hand}, rtl = getComputedStyle(bar).direction === "rtl";
+    const start = {x:e.clientX, y:e.clientY, side:layout.side, map:document.querySelector(".o-map")?.offsetHeight || 600}, rtl = getComputedStyle(bar).direction === "rtl";
     bar.classList.add("active");
     dragWith(e, ev => {
       if (kind === "v") layout.side = clamp(start.side + (rtl ? ev.clientX - start.x : start.x - ev.clientX), 240, Math.min(620, innerWidth * .6));
-      else layout.hand = clamp(start.hand + start.y - ev.clientY, 190, Math.max(190, innerHeight - 300));
+      else layout.map = clamp(start.map + ev.clientY - start.y, 260, 1800);
       applyLayout(); applyZoom();
     }, () => bar.classList.remove("active"));
   };
@@ -604,21 +607,24 @@ function splitter(kind) {
 function grip() {
   const handle = el("span", {class:"grip", title:t("Drag to move"), "aria-hidden":"true"}, "\u283f");
   handle.onpointerdown = e => {
-    const panel = handle.parentElement, column = panel.parentElement;
+    const panel = handle.parentElement, columns = [...document.querySelectorAll(".game > .col")];
     panel.classList.add("lifted");
     dragWith(e, ev => {
+      // the column under the pointer: the one that starts lower on the screen wins when the pointer is below its top
+      const column = [...columns].reverse().find(c => ev.clientY >= c.getBoundingClientRect().top - 8) || columns[0];
       const others = [...column.querySelectorAll(":scope > [data-slot]")].filter(n => n !== panel);
       const next = others.find(n => ev.clientY < n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2);
-      if (next ? panel.nextElementSibling !== next : column.lastElementChild !== panel) column.insertBefore(panel, next || null);
+      if (panel.parentElement !== column || (next ? panel.nextElementSibling !== next : column.lastElementChild !== panel)) column.insertBefore(panel, next || null);
     }, () => {
       panel.classList.remove("lifted");
-      layout.order = [...column.querySelectorAll(":scope > [data-slot]")].map(n => n.dataset.slot); saveLayout();
+      const names = c => [...c.querySelectorAll(":scope > [data-slot]")].map(n => n.dataset.slot).filter(n => n !== "route");
+      layout.top = names(columns[0]); layout.bottom = names(columns[1]); saveLayout(); applyLayout(); applyZoom();
     });
   };
   return handle;
 }
 function resetLayout() {
-  Object.assign(layout, LAYOUT_DEFAULT, {order:[...LAYOUT_DEFAULT.order]}); saveLayout();
+  Object.assign(layout, LAYOUT_DEFAULT, {top:[...LAYOUT_DEFAULT.top], bottom:[...LAYOUT_DEFAULT.bottom]}); saveLayout();
   if (game?.board) render();
 }
 const mapSvg = () => document.querySelector(".mapwrap > svg");
@@ -1172,11 +1178,14 @@ function render() {
     el("p", {class:"muted"}, t("Drag the bars between the panels to resize them, and the dots in a corner to move a panel.")),
     el("button", {class:"desk", onclick:resetLayout}, t("Reset layout")))];
   const side = {bank:slots.bank, tickets:slots.tickets, log:slots.log, help};
-  const order = [...layout.order.filter(n => n in side), ...Object.keys(side).filter(n => !layout.order.includes(n))];
+  const placed = [...layout.top, ...layout.bottom].filter(n => n in side);
+  const top = [...layout.top.filter(n => n in side), ...Object.keys(side).filter(n => !placed.includes(n))], bottom = layout.bottom.filter(n => n in side && !layout.top.includes(n));
+  const fill = names => names.map(n => side[n].length ? slot(n, ...side[n], grip()) : null);
   main.replaceChildren(el("div", {class:"game"}, turnbar,
     el("div", {class:"left"}, slot("map", zoomableMap(board)), splitter("h"), slot("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand)))),
     splitter("v"),
-    el("div", {class:"col"}, slot("route", ...slots.route), order.map(n => side[n].length ? slot(n, ...side[n], grip()) : null))));
+    el("div", {class:"col top"}, slot("route", ...slots.route), fill(top)),
+    el("div", {class:"col bottom"}, fill(bottom))));
   applyLayout();
   applyZoom();
   log.scrollTop = logTop;

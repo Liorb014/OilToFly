@@ -23,19 +23,20 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose or Kuberne
 - When someone ends a turn with 2 planes or fewer, or no free route is short enough for anyone, everyone plays
   one last turn.
 - A ticket pays as soon as your routes link its two cities (any direction, any order). It is worth the barrels
-  on the shortest way between them. Unfinished tickets are subtracted at the end.
+  on the shortest way between them: at least 4 points and at most 24 (a very far pair gets +1 from 30 barrels and +2 from 38). Unfinished tickets are subtracted at the end.
   The longest continuous path gets +10.
 - Ties: most completed tickets, then longest path; still equal means a draw.
-- Double routes: with 4-5 players both lanes can be used (by different players); with 2-3 players only one lane, and nobody takes both. Routes never cross; they only meet at cities. About 3.5 links per city, and every continent has several ways out.
+- Double routes: with 4-5 players both lanes can be used (by different players); with 2-3 players only one lane, and nobody takes both. Routes never cross; they only meet at cities. About 1.6 different neighbours per city (plus the second lanes), and every continent has several ways out.
 - On the map, each oil barrel on a route is one fuel card (and one plane) needed to claim it.
 - The end screen has a "How the points add up" dropdown for every player (routes by length, tickets, bonus).
-- Game screen: map and hand on the left, card bank and tickets on the right; drag the bars to resize and the dots to move panels (saved per browser).
+- Game screen: the map and your tickets/card bank are on top; your hand starts level with the moves log below (the page scrolls if needed). Drag the bars to resize and the dots to move panels between the two right-hand columns (saved per browser).
+- Maps are large canvases; every city stands in the middle of its country on land, and names, barrels and lines keep clear gaps (checked by the tests).
 - Sounds: a soft tick when the turn passes to someone else, a cabin "ding-dong" when it is your turn.
 - Looks: a globe with circling planes on the welcome page; waves and ships in the sea of every map.
 
 ## Files
 - `game.py` rules (numbers such as PLANES and POINTS are at the top)
-- `maps.json` all maps: cities at their real positions, country shapes (Natural Earth, public domain),
+- `maps.json` all maps: cities in the middle of their countries, country shapes (Natural Earth, public domain),
   routes, barrel positions, tickets, planes (`maps.py` loads it). Moving a city or changing a route length
   also means updating its barrel positions.
 - `server.py` accounts, lobby; `db.py` saving (SQLite locally, PostgreSQL online); `limits.py` abuse limits

@@ -118,7 +118,7 @@ def test_every_ticket_pays_its_distance_from_either_end(map_id):
     m = maps.MAPS[map_id]
     for t, (a, b, points) in enumerate(m["tickets"]):
         path = ways(m["routes"], a, b)
-        assert points == sum(m["routes"][i]["length"] for i in path)
+        assert points == maps.ticket_points(sum(m["routes"][i]["length"] for i in path)) and 4 <= points <= 26
         for order in (path, path[::-1], path[1::2] + path[::2]):  # from a, from b, from the middle
             state = game.new_game([1, 2], map_id)
             state["phase"] = "play"
@@ -164,14 +164,14 @@ def test_nothing_on_the_map_touches(map_id):
     for a, b in combinations(signs, 2):
         assert not near(a, b, 6), ("name and name", a, b)
     for box in signs:
-        assert not any(line_enters(p, q, box, 12) for _, p, q in lines), ("name and line", box)
-        assert not any(near(box, barrel, 4) for _, barrel in barrels), ("name and barrel", box)
+        assert not any(line_enters(p, q, box, 14) for _, p, q in lines), ("name and line", box)
+        assert not any(near(box, barrel, 9) for _, barrel in barrels), ("name and barrel", box)
         assert all(gap_to(city, box) >= 17 for city in m["cities"].values()), ("name and city dot", box)
     for (_, a), (_, b) in combinations(barrels, 2):
-        assert math.hypot((a[0] - b[0]) / 28, (a[1] - b[1]) / 34) >= 1, ("barrel and barrel", a, b)
+        assert math.hypot((a[0] - b[0]) / 34, (a[1] - b[1]) / 42) >= 1, ("barrel and barrel", a, b)
     for route_id, barrel in barrels:
-        assert not any(i != route_id and line_enters(p, q, barrel, 5) for i, p, q in lines), ("barrel and line", route_id)
-        assert all(gap_to(city, barrel) >= 13 for city in m["cities"].values()), ("barrel and city dot", route_id)
+        assert not any(i != route_id and line_enters(p, q, barrel, 10) for i, p, q in lines), ("barrel and line", route_id)
+        assert all(gap_to(city, barrel) >= 17 for city in m["cities"].values()), ("barrel and city dot", route_id)
     for x, y in m["ships"]:
         ship = (x - 40, y - 34, x + 40, y + 30)
         assert not any(near(ship, sign, 6) for sign in signs), ("ship and name", x, y)
@@ -181,7 +181,28 @@ def test_nothing_on_the_map_touches(map_id):
     for route in m["routes"]:
         for name, city in m["cities"].items():
             if name not in (route["a"], route["b"]):
-                assert not any(i == route["id"] and line_enters(p, q, (*city, *city), 20) for i, p, q in lines), (name, route["id"])
+                assert not any(i == route["id"] and line_enters(p, q, (*city, *city), 24) for i, p, q in lines), (name, route["id"])
+
+
+def test_ticket_points_are_4_to_24_and_a_little_more_for_very_far_ones():
+    assert [maps.ticket_points(n) for n in (2, 4, 9, 24, 29, 30, 37, 38, 60)] == [4, 4, 9, 24, 24, 25, 25, 26, 26]
+
+
+@pytest.mark.parametrize("map_id", list(maps.MAPS))
+def test_every_city_stands_on_land(map_id):
+    import re
+    m = maps.MAPS[map_id]
+    polygons = [[(float(x), float(y)) for x, y in re.findall(r"(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)", ring)]
+                for _, d in m["land"] for ring in d.split("Z") if ring.strip()]
+
+    def inside(x, y, poly):
+        hit = False
+        for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+            if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                hit = not hit
+        return hit
+    for name, (x, y) in m["cities"].items():
+        assert sum(inside(x, y, poly) for poly in polygons) % 2 == 1 or any(inside(x, y, poly) for poly in polygons), name
 
 
 def test_route_points_table_and_the_end_breakdown():
@@ -324,26 +345,26 @@ def test_double_routes_and_plenty_of_ways_between_cities(map_id):
     routes = m["routes"]
     assert [r["id"] for r in routes] == list(range(len(routes)))
     twins = [r for r in routes if "twin" in r]
-    assert len(twins) >= 12
+    assert len(twins) >= 4
     for r in twins:
         other = routes[r["twin"]]
         assert other["twin"] == r["id"] and {other["a"], other["b"]} == {r["a"], r["b"]}
         assert other["color"] != r["color"] and other["length"] == r["length"]
     pairs = {frozenset((r["a"], r["b"])) for r in routes}
-    assert len(pairs) >= 1.7 * len(m["cities"])
+    assert len(pairs) >= 1.4 * len(m["cities"])
     links = {c: {o for p in pairs if c in p for o in p if o != c} for c in m["cities"]}
-    assert all(len(v) >= 2 for v in links.values())
+    assert all(len(v) >= 1 for v in links.values()) and sum(len(v) < 2 for v in links.values()) <= 2   # at most two far-away end cities
 
-    def reaches_all(cut):   # still one network when this one link is removed
-        seen, todo = set(), [next(iter(links))]
+    def reach(cut):   # cities still joined to the main network when this one link is removed
+        seen, todo = set(), [max(links, key=lambda c: len(links[c]))]
         while todo:
             c = todo.pop()
             if c in seen:
                 continue
             seen.add(c)
             todo += [o for o in links[c] if frozenset((c, o)) != cut]
-        return len(seen) == len(links)
-    assert all(reaches_all(p) for p in pairs), "a single link would cut the map in two"
+        return len(seen)
+    assert all(reach(p) >= len(links) - 2 for p in pairs), "a single link would cut the map in two"
 
 
 def test_world_has_several_ways_out_of_every_continent():

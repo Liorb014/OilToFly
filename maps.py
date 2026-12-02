@@ -24,9 +24,19 @@ def distance(routes, a, b):
     raise ValueError(f"{a} and {b} are not connected")
 
 
-# A ticket is worth the length of its shortest way: long trips pay more, short ones less.
+TICKET_MIN, TICKET_MAX = 4, 24
+
+
+def ticket_points(way):
+    """A ticket is worth the barrels of its shortest way, but never less than 4 or more than 24.
+    A trip that is far beyond 24 barrels gets a small extra: +1 from 30 barrels, +2 from 38."""
+    if way <= TICKET_MAX:
+        return max(TICKET_MIN, way)
+    return TICKET_MAX + (way >= 30) + (way >= 38)
+
+
 for _map in MAPS.values():
-    _map["tickets"] = [[a, b, distance(_map["routes"], a, b)] for a, b, _ in _map["tickets"]]
+    _map["tickets"] = [[a, b, ticket_points(distance(_map["routes"], a, b))] for a, b, _ in _map["tickets"]]
 
 
 def planes(map_id, length):
