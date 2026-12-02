@@ -177,8 +177,10 @@
   @media (max-width:600px) { header { flex-wrap:wrap; gap:6px; padding:8px 10px } header h1 { flex-basis:100% } header button { padding:4px 10px }
     header h1 button { padding:0 } #who { flex:1 } .setting { flex-wrap:wrap } }
   header h1 button { background:none; border:0; padding:0; color:inherit; font:inherit }
-  .home { max-width:520px; margin:36px auto; padding:0 16px; text-align:center; position:relative; z-index:0 }
-  .globe { position:absolute; z-index:-1; left:50%; top:46%; width:min(760px, 100vw); height:auto; aspect-ratio:1; transform:translate(-50%,-50%); pointer-events:none; background:none; border:0; border-radius:0 }
+  /* at least as tall as the globe, so the globe never reaches up under the top bar; the content sits in its middle */
+  .home { max-width:520px; margin:36px auto; padding:0 16px; text-align:center; position:relative; z-index:0;
+          display:flex; flex-direction:column; justify-content:center; min-height:min(760px, 100vw) }
+  .globe { position:absolute; z-index:-1; left:50%; top:50%; width:min(760px, 100vw); height:auto; aspect-ratio:1; transform:translate(-50%,-50%); pointer-events:none; background:none; border:0; border-radius:0 }
   .globe .earth { opacity:.62 } .globe .orbit { animation:orbit 26s linear infinite } @keyframes orbit { to { transform:rotate(360deg) } }
   .home .logo, .home h2, .home p { text-shadow:0 2px 8px #000c } .home p { color:var(--ink) !important }
   .route.shut { opacity:.3 } .route.shut * { cursor:not-allowed }
@@ -798,7 +800,7 @@ function globe() {
 function home() {
   const item = (label, mark, onclick, extra = "") => el("button", {class:extra, onclick}, el("span", {"aria-hidden":"true"}, mark), t(label));
   main.replaceChildren(el("div", {class:"home"},
-    globe(),
+    globe(), el("div", {},
     el("div", {class:"logo"}, el("span", {"aria-hidden":"true"}, "\u2708"), " OilToFly"),
     el("h2", {style:"margin-top:12px;font-size:18px"}, t("Welcome aboard!")),
     el("p", {}, t("Collect fuel, claim flight routes and fly your tickets.")),
@@ -807,7 +809,7 @@ function home() {
       item("Rules", "\ud83d\udcd6", openRules), item("Settings", "\u2699\ufe0f", openSettings)),
     el("div", {class:"row", style:"justify-content:center"},
       [["en", "English"], ["he", "\u05e2\u05d1\u05e8\u05d9\u05ea"]].map(([code, label]) =>
-        el("button", {class:"choice" + (settings.lang === code ? " on" : ""), onclick:() => change("lang", code)}, label)))));
+        el("button", {class:"choice" + (settings.lang === code ? " on" : ""), onclick:() => change("lang", code)}, label))))));
 }
 
 const openGame = id => { gameId = id; zoomFor = null; mapHeight = 0; seenHand = null; seenDone = null; seenMove = null; seenPhase = null; seenTurn = false; seenCurrent = null;
