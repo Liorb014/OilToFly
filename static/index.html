@@ -223,15 +223,15 @@
 <dialog id="dialog"></dialog>
 <script>
 // ---------------- settings, saved in this browser
-const DEFAULTS = {v:2, lang:"en", music:true, musicVolume:35, effects:true, effectsVolume:70, cardSounds:true, routeSounds:true,
-  alertSounds:true, mapStyle:"lagoon", table:"sunset", areaNames:true, animations:true};
+const DEFAULTS = {v:3, lang:"en", music:true, musicVolume:35, effects:true, effectsVolume:70, cardSounds:true, routeSounds:true,
+  alertSounds:true, mapStyle:"classic", table:"sunset", areaNames:true, animations:true};
 const store = { get:k=>{try{return localStorage.getItem(k)}catch{return null}},
                 set:(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}} };
 const settings = {...DEFAULTS};
 try {
   const saved = JSON.parse(store.get("oiltofly-settings")) || {};
-  if (saved.v !== 2) { delete saved.mapStyle; delete saved.table; }   // everyone gets the new colors once
-  Object.assign(settings, saved, {v:2});
+  if (saved.v !== 3) delete saved.mapStyle;   // everyone gets the new colors once
+  Object.assign(settings, saved, {v:3});
 } catch {}
 const saveSettings = () => store.set("oiltofly-settings", JSON.stringify(settings));
 
@@ -279,7 +279,7 @@ const HE = {
   "kept {n} tickets":"שמר/ה {n} כרטיסים", "drew new tickets":"לקח/ה כרטיסים חדשים", "passed":"דילג/ה",
   " and completed a ticket (+{n})":" והשלים/ה כרטיס (+{n})",
   "Sign out? There is no password yet, so you can't get this username back.":"לצאת? עדיין אין סיסמה, ולכן לא תוכלו לקבל שוב את שם המשתמש הזה.",
-  "Language":"שפה", "Looks":"מראה", "Map style":"סגנון המפה", "Ocean":"אוקיינוס", "Night":"לילה", "Old paper":"נייר ישן",
+  "Language":"שפה", "Looks":"מראה", "Map style":"סגנון המפה", "Ocean":"אוקיינוס", "Classic":"קלאסי", "Night":"לילה", "Old paper":"נייר ישן",
   "Table color":"צבע השולחן", "Navy":"כחול כהה", "Green felt":"לבד ירוק", "Wood":"עץ", "Charcoal":"פחם",
   "Continent names on the map":"שמות היבשות על המפה", "Animations":"אנימציות", "Sound":"קול", "Music":"מוזיקה",
   "Music volume":"עוצמת המוזיקה", "Sound effects":"צלילי המשחק", "Effects volume":"עוצמת הצלילים", "Card sounds":"צלילי קלפים",
@@ -446,12 +446,12 @@ for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => star
 // ---------------- the game
 const PLAYER_COLORS = ["#ff5fa2","#00d1c1","#ff8a3d","#a98bff","#a6e22e"];
 // Looks the player can change.
-const MAP_STYLES = {lagoon:{name:"Lagoon", sea:"#2aa9c4", land:c => c}, ocean:{name:"Ocean", sea:"#4d93b8", land:c => c}, night:{name:"Night", sea:"#16233c", land:c => shade(c, -.38)},
+const MAP_STYLES = {classic:{name:"Classic", sea:"#cfd6dc", land:c => c}, lagoon:{name:"Lagoon", sea:"#2aa9c4", land:c => c}, ocean:{name:"Ocean", sea:"#4d93b8", land:c => c}, night:{name:"Night", sea:"#16233c", land:c => shade(c, -.38)},
   paper:{name:"Old paper", sea:"#b9a67d", land:c => shade(c, .18)}};
 const TABLES = {sunset:["Sunset", "#251a4a", "#33285e", "#66559c", "#12707f"],
   navy:["Navy", "#0f1b2d", "#18283f", "#2b4163"], green:["Green felt", "#0f2a1f", "#17402f", "#2d664c"],
   wood:["Wood", "#2a1a0f", "#41291a", "#6b4a30"], charcoal:["Charcoal", "#131416", "#222428", "#3b3f46"]};
-const mapStyle = () => MAP_STYLES[settings.mapStyle] || MAP_STYLES.lagoon;
+const mapStyle = () => MAP_STYLES[settings.mapStyle] || MAP_STYLES.classic;
 const FUEL = {red:"#d64545",blue:"#2f7de1",green:"#2f9e5b",yellow:"#e8c22e",black:"#252b35",white:"#e9edf2",any:"transparent"};
 const main = document.getElementById("main");
 let seenCurrent = null, screen = "home", seenMove = null, seenTurn = false, seenPhase = null, catalog, map, me, token, gameId, game, last = "", picked = null, kept = new Set(), busy = false, seenHand = null, stampSeen = null, polling = false;
@@ -577,9 +577,10 @@ let dragging = false;
 function applyLayout() {
   const g = document.querySelector(".game");
   if (!g) return;
-  const top = (document.querySelector("header")?.offsetHeight || 57) + (g.querySelector(".turnbar")?.offsetHeight || 110) + 24;
   g.style.setProperty("--side", layout.side + "px");
-  g.style.setProperty("--maph", (layout.map || clamp(innerHeight - top - 90, 440, 1500)) + "px");
+  // As tall as the whole map needs to fill the width (but not much taller than the screen); the page scrolls down to the hand.
+  const room = Math.max(300, g.clientWidth - layout.side - 12), whole = map ? room * map.size[1] / map.size[0] : 600;
+  g.style.setProperty("--maph", (layout.map || clamp(whole, 440, Math.max(560, innerHeight + 40))) + "px");
 }
 // Follow the mouse until it is released (listening on the window, because the dragged thing may move in the page).
 function dragWith(e, onMove, onDone) {
@@ -950,13 +951,11 @@ function smooth(points) {
   return d;
 }
 
-// Flat, chunky land like on a board game: thick coastlines, one bright color per area.
+// Plain board land like Ticket to Ride: pale territories with thin straight borders and a dark coast, so the routes stand out.
 function drawLand(m, thin = false) {
-  const world = m.areas.length > 0;
-  return el("svg:g", {class:"land", "stroke-linejoin":"round"},
-    thin ? null : m.land.map(([, d]) => el("svg:path", {d, fill:"none", stroke:"#8fb9cc", "stroke-width":16, opacity:.45})),
-    thin ? null : m.land.map(([, d]) => el("svg:path", {d, fill:"none", stroke:"#3b2a16", "stroke-width":6})),
-    m.land.map(([color, d]) => el("svg:path", {d, fill:mapStyle().land(color), stroke:world ? mapStyle().land(color) : "#6b5638", "stroke-width":world ? 1.5 : 1.8})));
+  return el("svg:g", {class:"land", "stroke-linejoin":"miter"},
+    m.land.map(([color, d]) => el("svg:path", {d, fill:mapStyle().land(color), stroke:thin ? "none" : "#8d8a84", "stroke-width":1.6})),
+    el("svg:path", {d:m.coast, fill:"none", stroke:"#3a3a3a", "stroke-width":thin ? 12 : 3.5}));
 }
 
 // Mix a "#rrggbb" color with white (t > 0) or black (t < 0).
@@ -1073,8 +1072,7 @@ function drawMap(board) {
     el("svg:rect", {x:-5 * W, y:-5 * H, width:11 * W, height:11 * H, fill:mapStyle().sea}),
     el("svg:rect", {x:-5 * W, y:-5 * H, width:11 * W, height:11 * H, fill:"url(#waves)"}),
     drawLand(map),
-    (settings.areaNames ? map.areas : []).map(([name, x, y]) => el("svg:text", {x, y, "text-anchor":"middle", fill:"#fff", stroke:"#4a3a24", "stroke-width":6,
-      "paint-order":"stroke", opacity:.6, "font-size":34, "font-weight":900, "letter-spacing":hebrew() ? 0 : 5, "pointer-events":"none"}, nm(name))));
+    (settings.areaNames ? map.areas : []).map(([name, x, y]) => el("svg:text", {x, y, "text-anchor":"middle", fill:"#6d6a64", opacity:.55, "font-size":34, "font-weight":900, "letter-spacing":hebrew() ? 0 : 5, "pointer-events":"none"}, nm(name))));
   const wanted = new Set(board.me.tickets.concat(board.me.offer).flatMap(t => [t.a, t.b]));
   svg.append(...map.ships.map(ship));
   for (const r of map.routes) if (picked !== r.id) svg.append(drawRoute(r, board));

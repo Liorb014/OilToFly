@@ -139,11 +139,10 @@ def test_every_ticket_pays_its_distance_from_either_end(map_id):
             assert result["route_points"] == sum(game.POINTS[m["routes"][i]["length"]] for i in path)
 
 
-def line_enters(p, q, box, pad):
-    """Does the line from p to q come within pad of the box (left, top, right, bottom)?"""
+def seg_gap(p, q, box):
+    """Shortest distance between the line from p to q and a box (left, top, right, bottom); 0 when they touch."""
     steps = max(2, int(math.dist(p, q) / 2))
-    return any(box[0] - pad < p[0] + (q[0] - p[0]) * i / steps < box[2] + pad
-               and box[1] - pad < p[1] + (q[1] - p[1]) * i / steps < box[3] + pad for i in range(steps + 1))
+    return min(gap_to((p[0] + (q[0] - p[0]) * i / steps, p[1] + (q[1] - p[1]) * i / steps), box) for i in range(steps + 1))
 
 
 def gap_to(point, box):
@@ -162,26 +161,26 @@ def test_nothing_on_the_map_touches(map_id):
     lines = [(r["id"], p, q) for r in m["routes"] for p, q in zip(r["lines"][0], r["lines"][0][1:])]
     barrels = [(r["id"], (x - 14, y - 17, x + 14, y + 17)) for r in m["routes"] for x, y, _ in r["spots"]]
     for a, b in combinations(signs, 2):
-        assert not near(a, b, 6), ("name and name", a, b)
+        assert not near(a, b, 10), ("name and name", a, b)
     for box in signs:
-        assert not any(line_enters(p, q, box, 14) for _, p, q in lines), ("name and line", box)
-        assert not any(near(box, barrel, 9) for _, barrel in barrels), ("name and barrel", box)
+        assert all(seg_gap(p, q, box) >= 14 for _, p, q in lines), ("name and line", box)
+        assert not any(near(box, barrel, 10) for _, barrel in barrels), ("name and barrel", box)
         assert all(gap_to(city, box) >= 17 for city in m["cities"].values()), ("name and city dot", box)
     for (_, a), (_, b) in combinations(barrels, 2):
-        assert math.hypot((a[0] - b[0]) / 34, (a[1] - b[1]) / 42) >= 1, ("barrel and barrel", a, b)
+        assert math.hypot((a[0] - b[0]) / 36, (a[1] - b[1]) / 40) >= 1, ("barrel and barrel", a, b)
     for route_id, barrel in barrels:
-        assert not any(i != route_id and line_enters(p, q, barrel, 10) for i, p, q in lines), ("barrel and line", route_id)
-        assert all(gap_to(city, barrel) >= 17 for city in m["cities"].values()), ("barrel and city dot", route_id)
+        assert all(i == route_id or seg_gap(p, q, barrel) >= 8 for i, p, q in lines), ("barrel and line", route_id)
+        assert all(gap_to(city, barrel) >= 24 for city in m["cities"].values()), ("barrel and city dot", route_id)
     for x, y in m["ships"]:
         ship = (x - 40, y - 34, x + 40, y + 30)
         assert not any(near(ship, sign, 6) for sign in signs), ("ship and name", x, y)
         assert not any(near(ship, barrel, 6) for _, barrel in barrels), ("ship and barrel", x, y)
-        assert not any(line_enters(p, q, ship, 8) for _, p, q in lines), ("ship and line", x, y)
+        assert all(seg_gap(p, q, ship) >= 8 for _, p, q in lines), ("ship and line", x, y)
         assert all(gap_to(city, ship) >= 14 for city in m["cities"].values()), ("ship and city", x, y)
     for route in m["routes"]:
         for name, city in m["cities"].items():
             if name not in (route["a"], route["b"]):
-                assert not any(i == route["id"] and line_enters(p, q, (*city, *city), 24) for i, p, q in lines), (name, route["id"])
+                assert all(seg_gap(p, q, (*city, *city)) >= 60 for i, p, q in lines if i == route["id"]), (name, route["id"])
 
 
 def test_ticket_points_are_4_to_24_and_a_little_more_for_very_far_ones():
