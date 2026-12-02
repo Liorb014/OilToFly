@@ -20,6 +20,8 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   - Claim a route by paying one card per plane in the route's color. Wilds replace any color.
   - Take 3 new tickets and keep at least 1.
 - Route points by length 1-6: 1, 2, 4, 7, 10, 15.
+- Route lengths on every map, longer lines getting more barrels: about 10% are 1 barrel, 25% are 2, 25% are 3,
+  15% are 4, 15% are 5, and only the longest 10% are 6.
 - When someone ends a turn with 2 planes or fewer, or no free route is short enough for anyone, everyone plays
   one last turn.
 - A ticket pays as soon as your routes link its two cities (any direction, any order). It is worth the barrels
