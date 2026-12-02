@@ -336,6 +336,38 @@ def test_my_games_is_capped_but_keeps_unfinished_games(monkeypatch):
     assert listed == [ids[1], ids[0], ids[3]]  # both waiting games, then the newest finished one
 
 
+def test_leaderboard_shows_each_players_best_finished_game(monkeypatch):
+    import db
+    a, b, newcomer = player("lead_a"), player("lead_b"), player("lead_c")
+    ids = [client.get("/me", headers=h).json()["id"] for h in (a, b)]
+    games = [new_game(a) for _ in range(3)]
+    for gid in games:
+        client.post(f"/games/{gid}/join", headers=b)
+    with db.transaction(write=True) as con:
+        for gid, scores in zip(games, [(40, 55), (90, 20), (500, 500)]):
+            for pid, score in zip(ids, scores):
+                con.execute("UPDATE participants SET score = ? WHERE game_id = ? AND player_id = ?", (score, gid, pid))
+        con.execute("UPDATE games SET status = 'finished', winner_id = ? WHERE id = ?", (ids[1], games[0]))
+        con.execute("UPDATE games SET status = 'finished', winner_id = ? WHERE id = ?", (ids[0], games[1]))
+        con.execute("UPDATE games SET status = 'active' WHERE id = ?", (games[2],))  # still secret: does not count
+    monkeypatch.setattr(server, "LEADERBOARD_SIZE", 100000)
+    board = client.get("/leaderboard", headers=a).json()
+    rows = {r["username"]: r for r in board["top"]}
+    first, second = rows[f"lead_a_{RUN}"], rows[f"lead_b_{RUN}"]
+    assert (first["score"], first["games"], first["wins"], first["map"]) == (90, 2, 1, "world")
+    assert (second["score"], second["games"], second["wins"]) == (55, 2, 1)
+    assert [r["rank"] for r in board["top"]] == list(range(1, len(board["top"]) + 1))
+    assert [r["score"] for r in board["top"]] == sorted((r["score"] for r in board["top"]), reverse=True)
+    assert first["rank"] < second["rank"] and board["me"]["rank"] == first["rank"]
+    assert f"lead_c_{RUN}" not in rows
+    monkeypatch.setattr(server, "LEADERBOARD_SIZE", 1)
+    board = client.get("/leaderboard", headers=b).json()
+    assert len(board["top"]) == 1 and board["me"]["rank"] == second["rank"]
+    assert client.get("/leaderboard", headers=newcomer).json()["me"] is None
+    visitor = client.get("/leaderboard")  # no account needed to look
+    assert visitor.status_code == 200 and visitor.json()["me"] is None and len(visitor.json()["top"]) == 1
+
+
 def test_opening_tickets_can_be_chosen_at_the_same_time():
     a, b = player("same_a"), player("same_b")
     gid = new_game(a)

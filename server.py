@@ -17,6 +17,7 @@ import maps
 
 MIN_PLAYERS, MAX_PLAYERS = 2, 5
 MY_GAMES_LIMIT = 50  # newest finished games shown in "My games"; unfinished ones always come first
+LEADERBOARD_SIZE = 20  # players shown on the leaderboard
 
 db.init()
 app = FastAPI(title="OilToFly game server")
@@ -87,6 +88,14 @@ def current_player(authorization: str = Header("")):
     if not row:
         raise HTTPException(401, "Missing or invalid token")
     return dict(row)
+
+
+def signed_in_or_not(authorization: str = Header("")):
+    """The player, or None for a visitor who has not signed up."""
+    try:
+        return current_player(authorization) if authorization else None
+    except HTTPException:
+        return None
 
 
 def check_settings(body):
@@ -303,3 +312,32 @@ def history(game_id: int, me=Depends(current_player)):
         if row["status"] != "finished" and m["player_id"] != me["id"]:
             m["score_after"] = None
     return moves
+
+
+# Each player's best finished game. Points are secret during a game, so only finished games count.
+BEST = """WITH played AS (
+    SELECT p.player_id, p.score, g.map,
+           ROW_NUMBER() OVER (PARTITION BY p.player_id ORDER BY p.score DESC, g.id) AS n,
+           COUNT(*) OVER (PARTITION BY p.player_id) AS games,
+           SUM(CASE WHEN g.winner_id = p.player_id THEN 1 ELSE 0 END) OVER (PARTITION BY p.player_id) AS wins
+    FROM participants p JOIN games g ON g.id = p.game_id WHERE g.status = 'finished')
+  SELECT u.id AS player_id, u.username, u.country, b.score, b.map, b.games, b.wins
+  FROM played b JOIN players u ON u.id = b.player_id WHERE b.n = 1"""
+
+
+@app.get("/leaderboard")
+def leaderboard(me=Depends(signed_in_or_not)):
+    """The highest scores of all finished games, one line per player, best first. Open to visitors too."""
+    with db.transaction() as con:
+        top = [dict(r) for r in con.execute(
+            f"{BEST} ORDER BY b.score DESC, b.wins DESC, lower(u.username) LIMIT ?", (LEADERBOARD_SIZE,))]
+        mine = me and con.one(f"SELECT * FROM ({BEST}) best WHERE player_id = ?", (me["id"],))
+        if mine:
+            mine = dict(mine)
+            ahead = con.one(f"""SELECT COUNT(*) AS n FROM ({BEST}) best WHERE score > ?
+                OR (score = ? AND (wins > ? OR (wins = ? AND lower(username) < lower(?))))""",
+                            (mine["score"], mine["score"], mine["wins"], mine["wins"], mine["username"]))
+            mine["rank"] = ahead["n"] + 1
+    for rank, row in enumerate(top, 1):
+        row["rank"] = rank
+    return {"top": top, "me": mine}

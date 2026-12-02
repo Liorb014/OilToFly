@@ -208,6 +208,12 @@
   dialog h3 { margin:16px 0 6px; color:var(--accent); font-size:15px }
   dialog .inside p { margin:4px 0; white-space:pre-line }
   .setting { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--line) }
+  table.leaders { width:100%; border-collapse:collapse; margin-top:8px }
+  .leaders th { text-align:start; font-size:12px; color:var(--muted); padding:6px; border-bottom:2px solid var(--line) }
+  .leaders td { padding:8px 6px; border-bottom:1px solid var(--line) } .leaders .num { text-align:end }
+  .leaders td small { display:block; color:var(--muted); font-size:12px } .leaders .place { font-size:20px; text-align:center; width:2.2em }
+  .leaders .best { font-size:20px; font-weight:900; color:var(--accent) }
+  .leaders tr.me td { background:#ffd76a26 } .leaders tr.gap td { text-align:center; color:var(--muted); font-size:12px; border:0; padding-top:12px }
   .setting input[type=checkbox] { width:22px; height:22px } .setting input[type=range] { width:180px; padding:0 }
   .setting .row button.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) }
   .toast { position:fixed; top:22%; left:50%; z-index:20; transform:translateX(-50%); padding:14px 26px; border-radius:14px;
@@ -233,7 +239,7 @@
 <dialog id="dialog"></dialog>
 <script>
 // ---------------- settings, saved in this browser
-const DEFAULTS = {v:4, lang:"en", music:true, musicVolume:35, effects:true, effectsVolume:70, cardSounds:true, routeSounds:true,
+const DEFAULTS = {v:4, lang:"en", music:true, musicVolume:35, musicTrack:"all", effects:true, effectsVolume:70, cardSounds:true, routeSounds:true,
   alertSounds:true, mapStyle:"classic", table:"sunset", areaNames:true, animations:true};
 const store = { get:k=>{try{return localStorage.getItem(k)}catch{return null}},
                 set:(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}} };
@@ -292,7 +298,11 @@ const HE = {
   "Language":"שפה", "Looks":"מראה", "Map style":"סגנון המפה", "Ocean":"אוקיינוס", "Classic":"קלאסי", "Night":"לילה", "Old paper":"נייר ישן",
   "Table color":"צבע השולחן", "Navy":"כחול כהה", "Green felt":"לבד ירוק", "Wood":"עץ", "Charcoal":"פחם",
   "Continent names on the map":"שמות היבשות על המפה", "Animations":"אנימציות", "Sound":"קול", "Music":"מוזיקה",
-  "Music volume":"עוצמת המוזיקה", "Sound effects":"צלילי המשחק", "Effects volume":"עוצמת הצלילים", "Card sounds":"צלילי קלפים",
+  "Music volume":"עוצמת המוזיקה", "Music track":"מנגינה", "All, one after another":"כולן, אחת אחרי השנייה", "Calm skies":"שמיים שקטים",
+  "Night flight":"טיסת לילה", "Tailwind":"רוח גבית", "Island hop":"קפיצה בין איים",
+  "Leaderboard":"טבלת השיאים", "Best score of each player in all finished games.":"השיא של כל שחקן מכל המשחקים שהסתיימו.",
+  "Player":"שחקן", "Best":"שיא", "Wins":"ניצחונות", "Games":"משחקים", "No finished games yet.":"עדיין אין משחקים שהסתיימו.",
+  "Your place":"המקום שלך", "Sound effects":"צלילי המשחק", "Effects volume":"עוצמת הצלילים", "Card sounds":"צלילי קלפים",
   "Route claim sounds":"צליל תפיסת נתיב", "Turn, ticket and winner sounds":"צלילי תור, כרטיס וניצחון", "Test":"בדיקה",
   "Too many requests, slow down":"יותר מדי בקשות, לאט יותר", "Please check what you typed":"בדקו את מה שהקלדתם",
   "Username already taken":"שם המשתמש תפוס", "Too many new accounts from this network, try later":"יותר מדי חשבונות חדשים מהרשת הזו, נסו מאוחר יותר",
@@ -369,7 +379,7 @@ const RULES = {
 };
 
 // ---------------- sounds, all made by the browser (no audio files)
-const sound = {ctx:null, fx:null, music:null, timer:null, step:0, next:0};
+const sound = {ctx:null, fx:null, music:null, timer:null, track:null, step:0, next:0};
 function audioReady() {
   if (!sound.ctx) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -430,21 +440,63 @@ function play(name, delay = 0) {
   played.push(name); played.splice(0, played.length - 20);
   make(sound.ctx.currentTime + .02 + delay);
 }
-// A calm looping tune: four chords with a plucked melody over them.
-const CHORDS = [[220, 261.6, 329.6], [174.6, 220, 261.6], [196, 261.6, 329.6], [196, 246.9, 293.7]];
-const PICK = [0, 1, 2, 1, 2, 0, 1, 2];
+// Looping tunes, each made of four chords of 8 steps. "all" plays them one after another, about a minute each.
+const note = (f, at, length, opts) => tone(f, at, length, {out:sound.music, ...opts});
+const TRACKS = {
+  calm:{name:"Calm skies", beat:.34,   // four chords with a plucked melody over them
+    chords:[[220, 261.6, 329.6], [174.6, 220, 261.6], [196, 261.6, 329.6], [196, 246.9, 293.7]],
+    play(chord, i, at, beat) {
+      if (!i) {
+        note(chord[0] / 2, at, beat * 8, {volume:.22, attack:.2});
+        chord.forEach(f => note(f, at, beat * 8, {volume:.07, attack:.9}));
+      }
+      note(chord[[0, 1, 2, 1, 2, 0, 1, 2][i]] * (i % 4 === 2 ? 4 : 2), at, .5, {type:"triangle", volume:.09});
+    }},
+  night:{name:"Night flight", beat:.5,   // slow and dreamy: soft pads and bells with an echo
+    chords:[[146.8, 174.6, 220], [116.5, 146.8, 174.6], [174.6, 220, 261.6], [130.8, 164.8, 196]],
+    play(chord, i, at, beat) {
+      if (!i) {
+        note(chord[0] / 2, at, beat * 8, {volume:.18, attack:.6});
+        chord.forEach(f => note(f, at, beat * 8, {volume:.06, attack:1.6}));
+      }
+      const bell = {0:chord[2] * 2, 3:chord[1] * 2, 5:chord[0] * 4, 6:chord[2] * 2}[i];
+      if (bell) { note(bell, at, 1.6, {volume:.08}); note(bell, at + beat * 1.5, 1.2, {volume:.03}); }
+    }},
+  tailwind:{name:"Tailwind", beat:.19,   // quick and cheerful: bouncing bass, running notes and off-beat stabs
+    chords:[[261.6, 329.6, 392], [220, 261.6, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7]],
+    play(chord, i, at, beat) {
+      if (i % 4 === 0 || i === 3) note((i === 4 ? chord[2] : chord[0]) / 2, at, beat * 1.6, {volume:.28});
+      if (i === 2 || i === 6) chord.forEach(f => note(f * 2, at, .14, {type:"triangle", volume:.035}));
+      note(chord[[0, 1, 2, 1][i % 4]] * (i < 4 ? 2 : 4), at, .17, {type:"triangle", volume:.075});
+      if (i % 2) note(3200, at, .03, {type:"square", volume:.012});
+    }},
+  island:{name:"Island hop", beat:.26,   // sunny steel drums over a 3-3-2 bass
+    chords:[[174.6, 220, 261.6], [174.6, 233.1, 293.7], [196, 261.6, 329.6], [174.6, 220, 261.6]],
+    play(chord, i, at, beat) {
+      if (i === 0 || i === 3 || i === 6) note(chord[0] / 2, at, beat * 2, {volume:.26});
+      const pick = [2, null, 1, 2, null, 0, 1, null][i];
+      if (pick !== null) {
+        const f = chord[pick] * 2;
+        note(f, at, .35, {volume:.09}); note(f * 2.01, at, .22, {volume:.035});
+      }
+      if (i === 4) chord.forEach(f => note(f, at, beat * 4, {volume:.045, attack:.3}));
+    }},
+};
+const TRACK_ORDER = Object.keys(TRACKS);
 function musicTick() {
   if (!settings.music || document.hidden || sound.ctx.state !== "running") { sound.next = 0; return; }
-  const beat = .34, now = sound.ctx.currentTime;
+  const now = sound.ctx.currentTime, chosen = TRACKS[settings.musicTrack] ? settings.musicTrack : null;
+  if ((chosen && sound.track !== chosen) || !TRACKS[sound.track]) { sound.track = chosen || TRACK_ORDER[0]; sound.step = 0; }
   if (sound.next < now) sound.next = now + .05;
   while (sound.next < now + .6) {
-    const chord = CHORDS[Math.floor(sound.step / 8) % 4], i = sound.step % 8;
-    if (!i) {
-      tone(chord[0] / 2, sound.next, beat * 8, {volume:.22, out:sound.music, attack:.2});
-      chord.forEach(f => tone(f, sound.next, beat * 8, {volume:.07, out:sound.music, attack:.9}));
+    let track = TRACKS[sound.track];
+    const loop = track.chords.length * 8;
+    if (!chosen && sound.step >= loop * Math.ceil(60 / (loop * track.beat))) {   // whole loops, about a minute, then the next tune
+      sound.track = TRACK_ORDER[(TRACK_ORDER.indexOf(sound.track) + 1) % TRACK_ORDER.length];
+      sound.step = 0; sound.next += .8; track = TRACKS[sound.track];
     }
-    tone(chord[PICK[i]] * (i % 4 === 2 ? 4 : 2), sound.next, .5, {type:"triangle", volume:.09, out:sound.music});
-    sound.step++; sound.next += beat;
+    track.play(track.chords[Math.floor(sound.step / 8) % track.chords.length], sound.step % 8, sound.next, track.beat);
+    sound.step++; sound.next += track.beat;
   }
 }
 function startMusic() {
@@ -806,6 +858,7 @@ function home() {
     el("p", {}, t("Collect fuel, claim flight routes and fly your tickets.")),
     el("div", {class:"menu"},
       item("Create game", "\u2795", () => go("create"), "primary"), item("Join game", "\ud83e\udd1d", () => go("join")),
+      item("Leaderboard", "\ud83c\udfc6", act(openLeaderboard)),
       item("Rules", "\ud83d\udcd6", openRules), item("Settings", "\u2699\ufe0f", openSettings)),
     el("div", {class:"row", style:"justify-content:center"},
       [["en", "English"], ["he", "\u05e2\u05d1\u05e8\u05d9\u05ea"]].map(([code, label]) =>
@@ -853,6 +906,24 @@ function openRules() {
   dialog.dataset.kind = "rules";
   showDialog("Rules", ...RULES[settings.lang].flatMap(([head, text]) => [el("h3", {}, head), el("p", {}, text)]));
 }
+// The best score of every player, from all finished games.
+async function openLeaderboard() {
+  const board = await api("/leaderboard");
+  dialog.dataset.kind = "leaderboard";
+  const place = n => ["🥇", "🥈", "🥉"][n - 1] || n;
+  const line = r => el("tr", {class:me && r.player_id === me.id ? "me" : null},
+    el("td", {class:"place"}, place(r.rank)),
+    el("td", {}, el("b", {}, r.username), el("small", {}, [r.country, nm(catalog.maps[r.map]?.name ?? r.map)].filter(Boolean).join(" · "))),
+    el("td", {class:"num best"}, r.score), el("td", {class:"num"}, r.wins), el("td", {class:"num"}, r.games));
+  const behind = board.me && board.me.rank > board.top.length;
+  showDialog("Leaderboard", el("p", {class:"muted"}, t("Best score of each player in all finished games.")),
+    board.top.length ? el("table", {class:"leaders"},
+      el("thead", {}, el("tr", {}, el("th", {}, "#"), el("th", {}, t("Player")), el("th", {class:"num"}, t("Best")),
+        el("th", {class:"num"}, t("Wins")), el("th", {class:"num"}, t("Games")))),
+      el("tbody", {}, board.top.map(line),
+        behind ? [el("tr", {class:"gap"}, el("td", {colspan:5}, t("Your place"))), line(board.me)] : null))
+      : el("p", {}, t("No finished games yet.")));
+}
 function openSettings() {
   dialog.dataset.kind = "settings";
   const row = (label, control) => el("label", {class:"setting"}, el("span", {}, t(label)), control);
@@ -871,6 +942,8 @@ function openSettings() {
     el("h3", {}, t("Layout")), el("button", {type:"button", onclick:resetLayout}, t("Reset layout")),
     el("h3", {}, t("Sound")),
     row("Music", check("music")), row("Music volume", slider("musicVolume")),
+    el("div", {class:"setting"}, el("span", {}, t("Music track")),
+      buttons("musicTrack", [["all", t("All, one after another")], ...Object.entries(TRACKS).map(([k, v]) => [k, t(v.name)])])),
     row("Sound effects", check("effects")), row("Effects volume", slider("effectsVolume")),
     row("Card sounds", check("cardSounds")), row("Route claim sounds", check("routeSounds")), row("Turn, ticket and winner sounds", check("alertSounds")),
     el("div", {class:"row", style:"margin-top:10px"}, el("span", {}, t("Test")),
@@ -881,7 +954,7 @@ function change(key, value) {
   settings[key] = value;
   saveSettings();
   applySettings();
-  if (key === "music") startMusic();
+  if (key === "music" || key === "musicTrack") startMusic();
   if (dialog.open && dialog.dataset.kind === "settings") openSettings();
   last = "";
   if (gameId && game) render(); else refresh().catch(fail);
@@ -1017,11 +1090,16 @@ function drumPaints(colors) {
         el("svg:stop", {offset:at, "stop-color":color})))));
 }
 
+// Extra size, in map pixels, for barrels, route lines, city dots and name signs: each grows this much on every side
+// (route lines get this much wider in all).
+const GROW = 2;
+const DRUM = 1 + GROW / 15;   // a drum is about 30 map pixels across
+
 // A big cartoon oil drum centred on (x, y). It stays inside the space maps.json keeps free for it.
 function drum(x, y, color, mark, edge) {
   const rim = d => [el("svg:path", {d, fill:"none", stroke:shade(color, -.6), "stroke-width":3.2}),
     el("svg:path", {d, fill:"none", stroke:shade(color, .55), "stroke-width":1, transform:"translate(0 -1)"})];
-  return el("svg:g", {class:"barrel", transform:`translate(${x} ${y})`}, el("svg:g", {class:"pop"},
+  return el("svg:g", {class:"barrel", transform:`translate(${x} ${y}) scale(${DRUM})`}, el("svg:g", {class:"pop"},
     el("svg:path", {d:"M-12 -10.5 A12 4.8 0 0 1 12 -10.5 Q14.8 0 12 10.5 A12 4.8 0 0 1 -12 10.5 Q-14.8 0 -12 -10.5Z",
       fill:`url(#${gradientId(color)})`, stroke:edge, "stroke-width":2.2}),
     el("svg:ellipse", {cy:-10.5, rx:11, ry:4, fill:shade(color, .3), stroke:shade(color, -.6), "stroke-width":1.3}),
@@ -1050,12 +1128,12 @@ function drawRoute(r, board) {
   // A thick pipeline in the route's color, with a dashed flight line down the middle.
   for (const line of r.lines) {
     const curve = smooth(line);
-    g.append(stroke(curve, "transparent", 30));
-    if (chosen) g.append(stroke(curve, "#fff", 26, {opacity:.9}), stroke(curve, "#ff7a00", 20));
-    g.append(stroke(curve, "#2b1d0e", taken ? 17 : 13), stroke(curve, color, taken ? 12 : 8),
+    g.append(stroke(curve, "transparent", 30 + GROW));
+    if (chosen) g.append(stroke(curve, "#fff", 26 + GROW, {opacity:.9}), stroke(curve, "#ff7a00", 20 + GROW));
+    g.append(stroke(curve, "#2b1d0e", (taken ? 17 : 13) + GROW), stroke(curve, color, (taken ? 12 : 8) + GROW),
       stroke(curve, "#fff", 2, {"stroke-dasharray":"3 11", opacity:.85}));
   }
-  for (const [x, y] of r.spots) g.append(el("svg:ellipse", {cx:x + 2, cy:y + 13, rx:13, ry:5, fill:"#000", opacity:.28}));
+  for (const [x, y] of r.spots) g.append(el("svg:ellipse", {cx:x + 2, cy:y + 13 * DRUM, rx:13 * DRUM, ry:5 * DRUM, fill:"#000", opacity:.28}));
   for (const [x, y] of r.spots) g.append(drum(x, y, color, mark, chosen || taken ? "#fff" : "#1b1208"));
   return g;
 }
@@ -1070,10 +1148,11 @@ function fitted(text, size, room, props) {
 
 // A road sign: country on a colored top band, city underneath. Gold = on one of my tickets.
 function citySign(name, [x, y], mine) {
-  const [lx, ly, width] = map.labels[name];
-  const left = lx - width / 2, top = ly - 22;
-  const away = Math.hypot(x - Math.max(left, Math.min(x, left + width)), y - Math.max(top, Math.min(y, top + 44)));
-  const rect = (props) => el("svg:rect", {x:left, y:top, width, height:44, rx:10, ...props});
+  const [lx, ly, room] = map.labels[name];
+  const width = room + 2 * GROW, tall = 44 + 2 * GROW, band = 24 + GROW;
+  const left = lx - width / 2, top = ly - tall / 2;
+  const away = Math.hypot(x - Math.max(left, Math.min(x, left + width)), y - Math.max(top, Math.min(y, top + tall)));
+  const rect = (props) => el("svg:rect", {x:left, y:top, width, height:tall, rx:10, ...props});
   return el("svg:g", {class:"city" + (litCities().includes(name) ? " glow" : ""), "data-city":name, "pointer-events":"none"},
     // the glow keeps about the same size on screen at every zoom (see --px in applyZoom)
     el("svg:g", {transform:`translate(${lx} ${ly})`}, el("svg:g", {class:"glow-sign"},
@@ -1085,16 +1164,16 @@ function citySign(name, [x, y], mine) {
     away > 20 ? [el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#2b1d0e", "stroke-width":6, "stroke-linecap":"round"}),
       el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#ffe9a8", "stroke-width":2.5})] : null,
     mine ? el("svg:g", {transform:`translate(${x} ${y})`},
-      el("svg:circle", {class:"wanted-ring", r:12, fill:"none", stroke:"#ff9d00", "stroke-width":3.5})) : null,
-    el("svg:circle", {cx:x, cy:y, r:11, fill:"#fff", stroke:"#2b1d0e", "stroke-width":3}),
-    el("svg:circle", {cx:x, cy:y, r:6, fill:mine ? "#ff9d00" : "#e23b2e"}),
+      el("svg:circle", {class:"wanted-ring", r:12 + GROW, fill:"none", stroke:"#ff9d00", "stroke-width":3.5})) : null,
+    el("svg:circle", {cx:x, cy:y, r:11 + GROW, fill:"#fff", stroke:"#2b1d0e", "stroke-width":3}),
+    el("svg:circle", {cx:x, cy:y, r:6 + GROW / 2, fill:mine ? "#ff9d00" : "#e23b2e"}),
     el("svg:circle", {cx:x - 2, cy:y - 2, r:2, fill:"#fff", opacity:.8}),
     rect({y:top + 4, fill:"#000", opacity:.3}),
     rect({fill:mine ? "#ffe58a" : "#fffaf0"}),
-    el("svg:path", {d:`M${left} ${top + 24}v-14a10 10 0 0 1 10 -10h${width - 20}a10 10 0 0 1 10 10v14z`, fill:mine ? "#e06a00" : "#22365c"}),
+    el("svg:path", {d:`M${left} ${top + band}v-${band - 10}a10 10 0 0 1 10 -10h${width - 20}a10 10 0 0 1 10 10v${band - 10}z`, fill:mine ? "#e06a00" : "#22365c"}),
     rect({fill:"none", stroke:"#2b1d0e", "stroke-width":2.5}),
-    fitted((mine ? "★ " : "") + nm(map.countries[name]), 19, width - 10, {x:lx, y:top + 18.5, fill:"#fff"}),
-    fitted(nm(name), 15.5, width - 10, {x:lx, y:top + 39, fill:"#2b1d0e"}));
+    fitted((mine ? "★ " : "") + nm(map.countries[name]), 19 + GROW, width - 10, {x:lx, y:top + 18.5 + GROW, fill:"#fff"}),
+    fitted(nm(name), 15.5 + GROW, width - 10, {x:lx, y:top + 39 + 2 * GROW, fill:"#2b1d0e"}));
 }
 
 // A little sailing boat or oil tanker, floating on its own ripple.
