@@ -33,6 +33,8 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - The end screen has a "How the points add up" dropdown for every player (routes by length, tickets, bonus).
 - Game screen: the map and your tickets/card bank are on top; your hand starts level with the moves log below (the page scrolls if needed). Drag the bars to resize and the dots to move panels between the two right-hand columns (saved per browser).
 - Maps look like a real atlas: real coastlines and country borders (gently stretched so the cities have room), soft country colours, blue sea with shallow water along the coasts. The routes are straight and clean on top. Names, barrels and lines keep clear gaps (checked by the tests). Other map colours can be picked in Settings.
+- Pointing at a ticket makes its two cities glow on the map; a click or tap keeps them glowing for 4 seconds.
+  Only that player sees it.
 - Sounds: a soft tick when the turn passes to someone else, a cabin "ding-dong" when it is your turn.
 - Looks: a globe with circling planes on the welcome page; waves and ships in the sea of every map.
 

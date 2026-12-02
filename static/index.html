@@ -78,7 +78,13 @@
   .wanted-ring { animation:ring 1.4s ease-out infinite }
   @keyframes ring { from { transform:scale(1); opacity:1 } to { transform:scale(1.3); opacity:.15 } }
   .city text { font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif }
-  @media (prefers-reduced-motion:reduce) { .route.chosen .pop, .wanted-ring { animation:none } .route .pop { transition:none } }
+  .city .halo { display:none } .city.glow .halo { display:inline; animation:shine .6s ease-in-out infinite alternate }
+  .city.glow .ripple { animation:ripple 1s ease-out infinite }
+  .glow-dot { transform:scale(max(1, calc(var(--px, 1) * 1.1))) } .glow-sign { transform:scale(max(1, calc(var(--px, 1) * .45))) }
+  @keyframes shine { from { opacity:.6 } to { opacity:1 } }
+  @keyframes ripple { from { transform:scale(1); opacity:1 } to { transform:scale(2.4); opacity:0 } }
+  .ticket[data-a] { cursor:pointer }
+  @media (prefers-reduced-motion:reduce) { .route.chosen .pop, .wanted-ring, .city.glow .halo { animation:none } .route .pop { transition:none } }
   /* playing cards */
   .pc { --c:#888; position:relative; width:58px; height:86px; flex:none; padding:4px; border-radius:8px; border:1px solid #0007;
         background:#fbf8f0; box-shadow:0 3px 8px #0008; color:#1c2430 }
@@ -243,6 +249,7 @@ const HE = {
   "Double route: with fewer than 4 players only one lane can be used":"נתיב כפול: עם פחות מ-4 שחקנים אפשר להשתמש רק באחד משני הנתיבים",
   "Layout":"פריסה", "Reset layout":"איפוס הפריסה", "Drag to resize":"גררו כדי לשנות גודל", "Drag to move":"גררו כדי להזיז",
   "Drag the bars between the panels to resize them, and the dots in a corner to move a panel.":"גררו את הפסים שבין החלקים כדי לשנות גודל, ואת הנקודות שבפינה כדי להזיז חלק.",
+  "Point at a ticket to light up its two cities on the map, or click it to light them for 4 seconds.":"הצביעו על כרטיס כדי להאיר את שתי הערים שלו במפה, או לחצו עליו כדי להאיר אותן ל-4 שניות.",
   "How the points add up":"איך מחושבות הנקודות", "{n} barrels: {count} × {points} points":"{n} חביות: {count} × {points} נקודות",
   "Routes":"נתיבים", "Tickets":"כרטיסים", "Longest path bonus":"בונוס הדרך הארוכה", "Total":"סה\"כ", "Lagoon":"לגונה", "Sunset":"שקיעה",
   "Welcome aboard!":"ברוכים הבאים!", "Collect fuel, claim flight routes and fly your tickets.":"אספו דלק, תפסו נתיבי טיסה והשלימו את הכרטיסים.",
@@ -556,7 +563,7 @@ const CODES = Object.fromEntries(("Anchorage ANC,Reykjavik KEF,London LHR,Moscow
 function flightTicket(t, {tag = "div", extra = null, stamp = null, on = false} = {}) {
   const end = city => el("div", {}, el("div", {class:"code"}, CODES[city] ?? city.slice(0, 3).toUpperCase()),
     el("div", {class:"city"}, nm(city)), el("div", {class:"land"}, nm(map.countries[city] ?? "")));
-  return el(tag, {class:"ticket" + (on ? " on" : "")},
+  return el(tag, {class:"ticket" + (on ? " on" : ""), "data-a":t.a, "data-b":t.b},
     el("div", {class:"main"},
       el("div", {class:"band"}, el("span", {}, "OILTOFLY AIR"), el("span", {}, tr("FLIGHT No. {n}", {n:100 + t.id}))),
       el("div", {class:"way"}, end(t.a), el("div", {class:"plane"}, "\u2708"), end(t.b)),
@@ -564,6 +571,33 @@ function flightTicket(t, {tag = "div", extra = null, stamp = null, on = false} =
     el("div", {class:"stub"}, el("span", {}, tr("POINTS")), el("strong", {}, String(t.points)), extra),
     stamp && el("div", {class:"stamp" + (stamp === "MISSED" ? " no" : "")}, tr(stamp)));
 }
+
+// A ticket's two cities light up on the map while the mouse is over it, and for 4 seconds after a click or tap.
+// Only on this screen: nothing is sent to the server.
+const lit = {hover:null, click:null, timer:0};
+const litCities = () => lit.hover ?? lit.click ?? [];
+function showLit() {
+  const cities = litCities();
+  document.querySelectorAll(".city[data-city]").forEach(g => g.classList.toggle("glow", cities.includes(g.dataset.city)));
+}
+const ticketAt = node => node?.closest?.(".ticket[data-a]");
+const citiesOf = ticket => ticket ? [ticket.dataset.a, ticket.dataset.b] : null;
+document.addEventListener("pointerover", e => {
+  if (e.pointerType !== "mouse") return;
+  const next = citiesOf(ticketAt(e.target));
+  if (String(next) !== String(lit.hover)) { lit.hover = next; showLit(); }
+});
+document.addEventListener("pointerout", e => {  // the mouse left the window
+  if (e.pointerType === "mouse" && !e.relatedTarget && lit.hover) { lit.hover = null; showLit(); }
+});
+document.addEventListener("click", e => {
+  const cities = citiesOf(ticketAt(e.target));
+  if (!cities) return;
+  lit.click = cities;
+  clearTimeout(lit.timer);
+  lit.timer = setTimeout(() => { lit.click = null; showLit(); }, 4000);
+  showLit();
+});
 
 // ---------------- map zoom: mouse wheel, pinch, drag and buttons
 const MIN_ZOOM = .4, MAX_ZOOM = 6;
@@ -655,6 +689,7 @@ function applyZoom() {
   zoom.cx = Math.min(Math.max(zoom.cx, 0), W);
   zoom.cy = Math.min(Math.max(zoom.cy, 0), H);
   svg.setAttribute("viewBox", `${zoom.cx - w / 2} ${zoom.cy - h / 2} ${w} ${h}`);
+  svg.style.setProperty("--px", units.toFixed(3));   // map units per screen pixel, for things that keep their screen size
 }
 
 // Zoom by factor, keeping the point under (clientX, clientY) where it is.
@@ -1036,7 +1071,14 @@ function citySign(name, [x, y], mine) {
   const left = lx - width / 2, top = ly - 22;
   const away = Math.hypot(x - Math.max(left, Math.min(x, left + width)), y - Math.max(top, Math.min(y, top + 44)));
   const rect = (props) => el("svg:rect", {x:left, y:top, width, height:44, rx:10, ...props});
-  return el("svg:g", {class:"city", "pointer-events":"none"},
+  return el("svg:g", {class:"city" + (litCities().includes(name) ? " glow" : ""), "data-city":name, "pointer-events":"none"},
+    // the glow keeps about the same size on screen at every zoom (see --px in applyZoom)
+    el("svg:g", {transform:`translate(${lx} ${ly})`}, el("svg:g", {class:"glow-sign"},
+      el("svg:rect", {class:"halo", x:-width / 2 - 12, y:-34, width:width + 24, height:68, rx:20, fill:"#ffe14a", filter:"url(#glow)"}))),
+    el("svg:g", {transform:`translate(${x} ${y})`}, el("svg:g", {class:"glow-dot"},
+      el("svg:circle", {class:"halo", r:36, fill:"#ffe14a", filter:"url(#glow)"}),
+      el("svg:g", {class:"halo ripple"}, el("svg:circle", {r:16, fill:"none", stroke:"#2b1d0e", "stroke-width":8}),
+        el("svg:circle", {r:16, fill:"none", stroke:"#fff", "stroke-width":4})))),
     away > 20 ? [el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#2b1d0e", "stroke-width":6, "stroke-linecap":"round"}),
       el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#ffe9a8", "stroke-width":2.5})] : null,
     mine ? el("svg:g", {transform:`translate(${x} ${y})`},
@@ -1072,7 +1114,9 @@ const wavePaint = () => el("svg:pattern", {id:"waves", width:130, height:84, pat
 function drawMap(board) {
   const [W, H] = map.size;
   const svg = el("svg:svg", {viewBox:`0 0 ${W} ${H}`, style:`background:${mapStyle().sea}`, role:"img", "aria-label":t("Route map")},
-    el("svg:defs", {}, wavePaint()),
+    el("svg:defs", {}, wavePaint(), el("svg:filter", {id:"glow", x:"-60%", y:"-60%", width:"220%", height:"220%"},
+      el("svg:feGaussianBlur", {stdDeviation:9, result:"soft"}),   // twice over: a brighter glow
+      el("svg:feMerge", {}, el("svg:feMergeNode", {in:"soft"}), el("svg:feMergeNode", {in:"soft"})))),
     drumPaints([...Object.entries(FUEL).filter(([k]) => k !== "any").map(([, c]) => c), ANY_DRUM, ...PLAYER_COLORS]),
     el("svg:rect", {x:-5 * W, y:-5 * H, width:11 * W, height:11 * H, fill:mapStyle().sea}),
     el("svg:rect", {x:-5 * W, y:-5 * H, width:11 * W, height:11 * H, fill:"url(#waves)"}),
@@ -1179,6 +1223,7 @@ function render() {
 
   const slot = (name, ...kids) => kids.length ? el("div", {class:`o-${name}`, "data-slot":name}, kids) : null;
   const help = [el("div", {}, el("p", {class:"muted"}, t("Zoom with the mouse wheel or by pinching, and drag to move. Each barrel = 1 fuel card of that color; barrels marked ? take any one color. Click a route to claim it.")),
+    el("p", {class:"muted"}, t("Point at a ticket to light up its two cities on the map, or click it to light them for 4 seconds.")),
     el("p", {class:"muted"}, t("Drag the bars between the panels to resize them, and the dots in a corner to move a panel.")),
     el("button", {class:"desk", onclick:resetLayout}, t("Reset layout")))];
   const side = {bank:slots.bank, tickets:slots.tickets, log:slots.log, help};
