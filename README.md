@@ -26,7 +26,7 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose or Kuberne
   on the shortest way between them. Unfinished tickets are subtracted at the end.
   The longest continuous path gets +10.
 - Ties: most completed tickets, then longest path; still equal means a draw.
-- No double routes: each route belongs to one player. Routes never cross; they only meet at cities.
+- Double routes: with 4-5 players both lanes can be used (by different players); with 2-3 players only one lane, and nobody takes both. Routes never cross; they only meet at cities. About 3.5 links per city, and every continent has several ways out.
 - On the map, each oil barrel on a route is one fuel card (and one plane) needed to claim it.
 - The end screen has a "How the points add up" dropdown for every player (routes by length, tickets, bonus).
 - Game screen: map and hand on the left, card bank and tickets on the right; drag the bars to resize and the dots to move panels (saved per browser).

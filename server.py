@@ -120,7 +120,7 @@ def view(con, game_id, viewer_id):
            JOIN players u ON u.id = p.player_id WHERE game_id = ? ORDER BY seat""", (game_id,))]
     item["board"] = rules.view(json.loads(row["state"]), viewer_id) if row["state"] else None
     item["log"] = [dict(r) for r in con.execute(
-        "SELECT move_number, player_id, description FROM moves WHERE game_id = ? ORDER BY move_number DESC LIMIT 12",
+        "SELECT player_id, description FROM moves WHERE game_id = ? ORDER BY move_number DESC LIMIT 12",
         (game_id,))]
     return item
 
@@ -146,7 +146,7 @@ def index():
 @app.get("/maps")
 def all_maps():
     return {"colors": maps.COLORS, "maps": {
-        key: {**{k: m[k] for k in ("name", "wrap", "size", "land", "areas", "cities", "countries", "labels", "routes", "ships")},
+        key: {**{k: m[k] for k in ("name", "wrap", "size", "land", "areas", "cities", "countries", "labels", "routes")},
               "planes": {length: maps.planes(key, length) for length in maps.LENGTHS}}
         for key, m in maps.MAPS.items()}}
 

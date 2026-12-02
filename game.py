@@ -6,6 +6,7 @@ from maps import COLORS, MAPS, planes
 POINTS = {1: 1, 2: 2, 3: 4, 4: 7, 5: 10, 6: 15}
 LONGEST_BONUS = 10
 LAST_ROUND_AT = 2  # planes left that triggers the final round
+DOUBLE_FROM = 4  # both lanes of a double route can be used from this many players
 rng = random.SystemRandom()
 
 
@@ -62,6 +63,12 @@ def route_cost(state, pid, route_id, color):
     route, me = routes[route_id], state["players"][str(pid)]
     if str(route_id) in state["owners"]:
         raise RuleError("Route already taken")
+    twin = route.get("twin")
+    if twin is not None and str(twin) in state["owners"]:
+        if state["owners"][str(twin)] == pid:
+            raise RuleError("You cannot take both lanes of a double route")
+        if len(state["order"]) < DOUBLE_FROM:
+            raise RuleError("Double route: with fewer than 4 players only one lane can be used")
     if me["planes"] < route["length"]:
         raise RuleError("Not enough planes")
     if route["color"] != "any":
@@ -94,7 +101,10 @@ def _can_pass(state, pid):
 def _map_is_full(state):
     """No unclaimed route is short enough for anybody's remaining planes."""
     most = max(p["planes"] for p in state["players"].values())
-    return not any(str(r["id"]) not in state["owners"] and r["length"] <= most for r in MAPS[state["map"]]["routes"])
+    shut = len(state["order"]) < DOUBLE_FROM
+    routes = MAPS[state["map"]]["routes"]
+    return not any(str(r["id"]) not in state["owners"] and r["length"] <= most
+                   and not (shut and r.get("twin") is not None and str(r["twin"]) in state["owners"]) for r in routes)
 
 
 def _end_turn(state):

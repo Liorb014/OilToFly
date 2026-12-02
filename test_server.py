@@ -316,3 +316,68 @@ def test_health_stamp_and_rate_limits(monkeypatch):
     monkeypatch.setattr(limits, "signups", limits.Bucket(0.001, 1))
     codes = [client.post("/players", json={"username": f"s{i}_{RUN}"}).status_code for i in range(2)]
     assert codes == [201, 429]
+
+
+@pytest.mark.parametrize("map_id", list(maps.MAPS))
+def test_double_routes_and_plenty_of_ways_between_cities(map_id):
+    m = maps.MAPS[map_id]
+    routes = m["routes"]
+    assert [r["id"] for r in routes] == list(range(len(routes)))
+    twins = [r for r in routes if "twin" in r]
+    assert len(twins) >= 12
+    for r in twins:
+        other = routes[r["twin"]]
+        assert other["twin"] == r["id"] and {other["a"], other["b"]} == {r["a"], r["b"]}
+        assert other["color"] != r["color"] and other["length"] == r["length"]
+    pairs = {frozenset((r["a"], r["b"])) for r in routes}
+    assert len(pairs) >= 1.7 * len(m["cities"])
+    links = {c: {o for p in pairs if c in p for o in p if o != c} for c in m["cities"]}
+    assert all(len(v) >= 2 for v in links.values())
+
+    def reaches_all(cut):   # still one network when this one link is removed
+        seen, todo = set(), [next(iter(links))]
+        while todo:
+            c = todo.pop()
+            if c in seen:
+                continue
+            seen.add(c)
+            todo += [o for o in links[c] if frozenset((c, o)) != cut]
+        return len(seen) == len(links)
+    assert all(reaches_all(p) for p in pairs), "a single link would cut the map in two"
+
+
+def test_world_has_several_ways_out_of_every_continent():
+    m = maps.MAPS["world"]
+    continent = {}
+    for name, cities in {"EU": "Reykjavik London Moscow Madrid Istanbul", "NA": "New York,Mexico City,Nuuk,Vancouver,Havana",
+                         "AS": "Tel Aviv,Dubai,Delhi,Beijing,Tokyo,Bangkok,Singapore,Tehran,Astana,Ulaanbaatar,Yakutsk,Jakarta",
+                         "OC": "Perth,Sydney,Auckland", "AF": "Cairo,Dakar,Lagos,Nairobi,Cape Town,Algiers,Kinshasa",
+                         "SA": "Lima,Rio,Buenos Aires,Bogota,Santiago"}.items():
+        for c in cities.replace(" ", ",").replace("New,York", "New York").replace("Mexico,City", "Mexico City").replace("Cape,Town", "Cape Town").replace("Buenos,Aires", "Buenos Aires").replace("Tel,Aviv", "Tel Aviv").split(","):
+            continent[c] = name
+    assert set(continent) == set(m["cities"])
+    out = {n: set() for n in set(continent.values())}
+    for r in m["routes"]:
+        if continent[r["a"]] != continent[r["b"]]:
+            out[continent[r["a"]]].add(frozenset((r["a"], r["b"])))
+            out[continent[r["b"]]].add(frozenset((r["a"], r["b"])))
+    assert all(len(v) >= 3 for v in out.values()), {k: len(v) for k, v in out.items()}
+
+
+def test_double_route_lanes_depend_on_the_number_of_players():
+    routes = maps.MAPS["world"]["routes"]
+    lane = next(r for r in routes if "twin" in r)
+    other = routes[lane["twin"]]
+    for players, both_open in ((2, False), (3, False), (4, True), (5, True)):
+        state = game.new_game(list(range(1, players + 1)), "world")
+        state["phase"] = "play"
+        for p in state["players"].values():
+            p["hand"] = ["wild"] * 8
+        state["owners"][str(lane["id"])] = 1
+        with pytest.raises(game.RuleError):   # the same player never takes both lanes
+            game.route_cost(state, 1, other["id"], "wild")
+        if both_open:
+            assert game.route_cost(state, 2, other["id"], "wild")
+        else:
+            with pytest.raises(game.RuleError, match="Double route"):
+                game.route_cost(state, 2, other["id"], "wild")

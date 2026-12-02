@@ -171,6 +171,7 @@
   .globe { position:absolute; z-index:-1; left:50%; top:46%; width:min(760px, 100vw); height:auto; aspect-ratio:1; transform:translate(-50%,-50%); pointer-events:none; background:none; border:0; border-radius:0 }
   .globe .earth { opacity:.62 } .globe .orbit { animation:orbit 26s linear infinite } @keyframes orbit { to { transform:rotate(360deg) } }
   .home .logo, .home h2, .home p { text-shadow:0 2px 8px #000c } .home p { color:var(--ink) !important }
+  .route.shut { opacity:.3 } .route.shut * { cursor:not-allowed }
   .ship { animation:bob 3.2s ease-in-out infinite alternate } @keyframes bob { from { transform:translateY(-2px) rotate(-3deg) } to { transform:translateY(3px) rotate(3deg) } }
   details.sum { margin-top:10px; font-size:12px } details.sum summary { cursor:pointer; padding:8px; border-radius:8px; background:var(--accent); color:#1b1300; font-weight:800; text-align:center; list-style:none }
   details.sum summary::-webkit-details-marker { display:none } details.sum summary::after { content:" \25be" } details.sum[open] summary::after { content:" \25b4" }
@@ -234,6 +235,9 @@ const saveSettings = () => store.set("oiltofly-settings", JSON.stringify(setting
 
 // ---------------- Hebrew. English text is the key; anything missing stays in English.
 const HE = {
+  "You cannot take both lanes of a double route.":"אי אפשר לתפוס את שני הנתיבים של נתיב כפול.", "You cannot take both lanes of a double route":"אי אפשר לתפוס את שני הנתיבים של נתיב כפול",
+  "Double route: with fewer than 4 players only one lane can be used.":"נתיב כפול: עם פחות מ-4 שחקנים אפשר להשתמש רק באחד משני הנתיבים.",
+  "Double route: with fewer than 4 players only one lane can be used":"נתיב כפול: עם פחות מ-4 שחקנים אפשר להשתמש רק באחד משני הנתיבים",
   "Layout":"פריסה", "Reset layout":"איפוס הפריסה", "Drag to resize":"גררו כדי לשנות גודל", "Drag to move":"גררו כדי להזיז",
   "Drag the bars between the panels to resize them, and the dots in a corner to move a panel.":"גררו את הפסים שבין החלקים כדי לשנות גודל, ואת הנקודות שבפינה כדי להזיז חלק.",
   "How the points add up":"איך מחושבות הנקודות", "{n} barrels: {count} × {points} points":"{n} חביות: {count} × {points} נקודות",
@@ -338,12 +342,14 @@ const RULES = {
   en:[["The goal", "Score the most points by claiming flight routes and completing your tickets."],
     ["Start", "You get 4 fuel cards and 3 tickets. Keep at least 2 tickets."],
     ["On your turn, do one thing", "1. Take 2 fuel cards (from the 5 open cards or the deck). A face-up wild card counts as both.\n2. Claim a route: pay one card of its color for every barrel. A wild card replaces any color. A ? route takes any one color.\n3. Take 3 new tickets and keep at least 1."],
+    ["Double routes", "Some cities are joined by two parallel routes. With 4 or 5 players both can be used, by two different players. With 2 or 3 players only one of the two can be used, and nobody can take both."],
     ["Route points", "1 barrel = 1, 2 = 2, 3 = 4, 4 = 7, 5 = 10, 6 = 15."],
     ["Tickets", "A ticket is done as soon as your own routes connect its two cities, in any direction and any order. You get the points right away: the longer the trip, the more points. Tickets you don't complete are subtracted at the end."],
     ["The end", "Every player starts with 48 planes (29 in a quick game). When a player has 2 planes or fewer, or no free route is short enough for anyone, everyone plays one more turn. The longest connected path gets 10 bonus points."]],
   he:[["המטרה", "לצבור הכי הרבה נקודות: תפסו נתיבי טיסה והשלימו את הכרטיסים שלכם."],
     ["התחלה", "כל שחקן מקבל 4 קלפי דלק ו-3 כרטיסים. שומרים לפחות 2 כרטיסים."],
     ["בתור שלכם עושים דבר אחד", "1. לוקחים 2 קלפי דלק (מ-5 הקלפים הגלויים או מהחפיסה). ג'וקר גלוי נחשב לשניהם.\n2. תופסים נתיב: משלמים קלף בצבע הנתיב על כל חבית. ג'וקר מחליף כל צבע. בנתיב ? בוחרים צבע אחד כלשהו.\n3. לוקחים 3 כרטיסים חדשים ושומרים לפחות 1."],
+    ["נתיבים כפולים", "חלק מהערים מחוברות בשני נתיבים מקבילים. עם 4 או 5 שחקנים אפשר להשתמש בשניהם, בידי שני שחקנים שונים. עם 2 או 3 שחקנים אפשר להשתמש רק באחד מהשניים, ואף שחקן לא יכול לקחת את שניהם."],
     ["נקודות על נתיב", "חבית 1 = 1, ‏2 = 2, ‏3 = 4, ‏4 = 7, ‏5 = 10, ‏6 = 15."],
     ["כרטיסים", "כרטיס מושלם ברגע שהנתיבים שלכם מחברים את שתי הערים, מכל כיוון ובכל סדר. הנקודות ניתנות מיד: ככל שהדרך ארוכה יותר, שווה יותר. כרטיס שלא הושלם יורד בסוף."],
     ["סיום", "כל שחקן מתחיל עם 48 מטוסים (29 במשחק מהיר). כשלשחקן נשארים 2 מטוסים או פחות, או שלא נשאר נתיב פנוי שמישהו יכול לתפוס, כולם משחקים עוד תור אחד. הדרך המחוברת הארוכה ביותר מקבלת 10 נקודות בונוס."]],
@@ -503,7 +509,7 @@ function preview(key) {
   const m = catalog.maps[key];
   return el("svg:svg", {viewBox:`0 0 ${m.size[0]} ${m.size[1]}`, style:"height:90px"},
     drawLand(m, true),
-    m.routes.filter(r => r.lines.length === 1).map(r =>
+    m.routes.filter(r => r.twin === undefined || r.twin > r.id).map(r =>
       el("svg:line", {x1:m.cities[r.a][0], y1:m.cities[r.a][1], x2:m.cities[r.b][0], y2:m.cities[r.b][1], stroke:"#5a7bab", "stroke-width":7})),
     Object.values(m.cities).map(([x, y]) => el("svg:circle", {cx:x, cy:y, r:18, fill:"#ffb020"})));
 }
@@ -560,10 +566,10 @@ function flightTicket(t, {tag = "div", extra = null, stamp = null, on = false} =
 const MIN_ZOOM = .4, MAX_ZOOM = 6;
 let zoom = {cx:0, cy:0, k:1}, zoomFor = null, dragged = false, lastTouch = null, mapHeight = 0;
 const touches = new Map();
-const LAYOUT_DEFAULT = {side:340, hand:215, order:["bank", "tickets", "log", "help"]};
+const LAYOUT_DEFAULT = {side:340, hand:215, order:["tickets", "bank", "log", "help"]};
 const layout = {...LAYOUT_DEFAULT, order:[...LAYOUT_DEFAULT.order]};
-try { Object.assign(layout, JSON.parse(store.get("oiltofly-layout")) || {}); } catch {}
-const saveLayout = () => store.set("oiltofly-layout", JSON.stringify(layout));
+try { Object.assign(layout, JSON.parse(store.get("oiltofly-layout2")) || {}); } catch {}
+const saveLayout = () => store.set("oiltofly-layout2", JSON.stringify(layout));
 const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 let dragging = false;
 function applyLayout() {
@@ -979,10 +985,15 @@ function drum(x, y, color, mark, edge) {
 }
 
 // Barrel positions are worked out in advance (maps.json) so that no two ever touch.
+// The second lane of a double route stays closed when the first is taken, unless 4 or 5 people play.
+const DOUBLE_FROM = 4;
+const closedLane = (board, r) => r.twin !== undefined && board.owners[r.id] === undefined && board.owners[r.twin] !== undefined
+  && (game.players.length < DOUBLE_FROM || board.owners[r.twin] === me.id);
 function drawRoute(r, board) {
   const owner = board.owners[r.id], taken = owner !== undefined, chosen = picked === r.id;
+  const shut = closedLane(board, r);
   const wild = r.color === "any";
-  const g = el("svg:g", {class:"route" + (chosen ? " chosen" : ""), "data-id":r.id, onclick: () => { picked = r.id; render(); }},
+  const g = el("svg:g", {class:"route" + (chosen ? " chosen" : "") + (shut ? " shut" : ""), "data-id":r.id, onclick: () => { picked = r.id; render(); }},
     el("svg:title", {}, t(r.length > 1 ? "{a} – {b}: {n} barrels, {color}" : "{a} – {b}: 1 barrel, {color}", {a:nm(r.a), b:nm(r.b), n:r.length, color:t(wild ? "any one color" : r.color)})));
   const color = taken ? seatColor(owner) : wild ? ANY_DRUM : FUEL[r.color];
   const mark = taken ? "✈" : wild ? "?" : null;
@@ -1128,6 +1139,7 @@ function render() {
       (c === "wild" ? count("wild") : count(c) + count("wild")) >= r.length && (c === "wild" || r.color !== "any" || count(c) > 0));
     slots.route.push(box(t("Selected route"), el("button", {style:"float:right;margin-top:-28px", onclick:() => { picked = null; render(); }}, t("Close")), el("p", {}, t(r.length > 1 ? "{a} – {b}: {n} barrels, {color}" : "{a} – {b}: 1 barrel, {color}", {a:nm(r.a), b:nm(r.b), n:r.length, color:t(r.color === "any" ? "any one color" : r.color)})),
       owner !== undefined ? el("p", {}, t("Taken by {name}", {name:nameOf(owner)}))
+      : closedLane(board, r) ? el("p", {class:"muted"}, t(board.owners[r.twin] === me.id ? "You cannot take both lanes of a double route." : "Double route: with fewer than 4 players only one lane can be used."))
       : !canAct || mustDraw ? el("p", {class:"muted"}, t("You can claim at the start of your turn."))
       : board.stats[me.id].planes < r.length ? el("p", {class:"muted"}, t("Not enough planes."))
       : choices.length ? el("div", {class:"row"}, choices.map(c => el("button", {class:"claim " + c, onclick:() => move({type:"claim", route:r.id, color:c})}, t("Claim with {color}", {color:t(c)}))))
