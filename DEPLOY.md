@@ -169,7 +169,8 @@ What would help, biggest first:
 - No way to ban players or filter offensive usernames.
 - Old games are never deleted.
 - Rate limits are counted per server process, so the real limit is higher with more processes.
-- The per-address limits slow a determined abuser down but can't stop one. A player on IPv6 usually has a whole
-  block of addresses to switch between. The game also believes whatever arrives from Cloudflare's addresses, and
-  some Cloudflare services anyone can use (such as Workers) send from them.
+- The per-address limits slow a determined abuser down but can't stop one. An IPv6 player counts as their whole /64
+  (so everyone on one IPv6 network shares the limits), but someone with a bigger block can switch between /64s. The
+  game also believes whatever arrives from Cloudflare's addresses, and some Cloudflare services anyone can use (such
+  as Workers) send from them.
 - No database migration tool yet: a future change to the tables needs one.

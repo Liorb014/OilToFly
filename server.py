@@ -1,6 +1,7 @@
 """OilToFly game server: accounts, lobby, saved games, bots, chat and Premium. Rules live in game.py."""
 import base64
 import hashlib
+import ipaddress
 import json
 import re
 import secrets
@@ -46,8 +47,18 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 def address(request):
     """The player's address, which the rate limits count. Behind a proxy it comes from X-Forwarded-For, read as
-    FORWARDED_ALLOW_IPS says (see the Dockerfile)."""
-    return request.client.host if request.client else "unknown"
+    FORWARDED_ALLOW_IPS says (see the Dockerfile). An IPv6 player counts as their whole /64, such as
+    2001:db8:1:2::/64: they usually get one and can switch addresses inside it freely."""
+    host = request.client.host if request.client else "unknown"
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host  # not an address, such as the tests' "testclient"
+    if ip.version == 4:
+        return host
+    if ip.ipv4_mapped:  # ::ffff:1.2.3.4 is the IPv4 player 1.2.3.4
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.IPv6Network((int(ip), 64), strict=False))
 
 
 @app.middleware("http")

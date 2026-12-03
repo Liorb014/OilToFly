@@ -452,13 +452,45 @@ def test_a_made_up_x_forwarded_for_does_not_change_the_address_the_limits_count(
     assert render.get("/maps", headers=via_render("2001:db8::5", "198.51.100.1")).status_code == 200
     assert caddy.get("/maps", headers={"X-Forwarded-For": "203.0.113.9"}).status_code == 200  # Caddy writes only the player
     assert k8s.get("/maps", headers={"X-Forwarded-For": "198.51.100.1"}).status_code == 200  # adds none: believe none
-    assert counted[3:] == ["203.0.113.8", "2001:db8::5", "203.0.113.9", "10.244.0.1"]
+    assert counted[3:] == ["203.0.113.8", "2001:db8::/64", "203.0.113.9", "10.244.0.1"]
 
     monkeypatch.setattr(limits, "requests", limits.Bucket(1000, 1000))
     monkeypatch.setattr(limits, "signups", limits.Bucket(0.001, 1))
     codes = [render.post("/players", json={"username": f"xff{i}_{RUN}"},
                          headers=via_render("203.0.113.10", f"198.51.100.{i}")).status_code for i in range(2)]
     assert codes == [201, 429]
+
+
+def test_an_ipv6_player_counts_as_their_whole_64(monkeypatch):
+    """An IPv6 player usually gets a whole /64 and can switch addresses inside it freely, so the limits count the /64.
+    IPv4, IPv4 written as IPv6 (::ffff:1.2.3.4) and things that aren't addresses count as they are."""
+    counted = []
+
+    class Counting(limits.Bucket):
+        def allow(self, key):
+            counted.append(key)
+            return super().allow(key)
+
+    def get(addr):
+        return TestClient(server.app, client=(addr, 50000)).get("/maps").status_code
+
+    monkeypatch.setattr(limits, "requests", Counting(0.001, 2))
+    assert [get("2001:db8:1:2::5"), get("2001:db8:1:2:a:b:c:d"), get("2001:db8:1:2::5")] == [200, 200, 429]
+    assert get("2001:db8:1:3::5") == 200  # the next /64 over is someone else
+    assert [get("203.0.113.20"), get("::ffff:203.0.113.20"), get("203.0.113.20")] == [200, 200, 429]
+    assert get("203.0.113.21") == 200
+    assert TestClient(server.app).get("/maps").status_code == 200
+    assert counted == (["2001:db8:1:2::/64"] * 3 + ["2001:db8:1:3::/64"] + ["203.0.113.20"] * 3
+                       + ["203.0.113.21", "testclient"])
+
+    def sign_up(addr, i):
+        return TestClient(server.app, client=(addr, 50000)).post("/players", json={"username": f"v6{i}_{RUN}"})
+
+    monkeypatch.setattr(limits, "requests", limits.Bucket(1000, 1000))
+    monkeypatch.setattr(limits, "signups", limits.Bucket(0.001, 1))
+    codes = [sign_up(addr, i).status_code for i, addr in enumerate(["2001:db8:5:6::1", "2001:db8:5:6::2",
+                                                                     "2001:db8:5:7::1"])]
+    assert codes == [201, 429, 201]
 
 
 @pytest.mark.parametrize("map_id", list(maps.MAPS))
