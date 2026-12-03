@@ -1,0 +1,51 @@
+# PostgreSQL: one pod, its data on a disk that survives restarts. The password is in the Secret
+# "oiltofly-db" (key "password"), which up.ps1 makes once with a random value; it is never stored in git.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  selector: {app: oiltofly-db}
+  ports: [{name: postgres, port: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db
+  replicas: 1
+  selector:
+    matchLabels: {app: oiltofly-db}
+  template:
+    metadata:
+      labels: {app: oiltofly-db}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports: [{name: postgres, containerPort: 5432}]
+          env:
+            - {name: POSTGRES_USER, value: oiltofly}
+            - {name: POSTGRES_DB, value: oiltofly}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: oiltofly-db, key: password}}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+          readinessProbe:
+            exec: {command: ["pg_isready", "-U", "oiltofly"]}
+            periodSeconds: 5
+          livenessProbe:
+            exec: {command: ["pg_isready", "-U", "oiltofly"]}
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 1Gi}

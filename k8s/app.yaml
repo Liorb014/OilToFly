@@ -1,0 +1,90 @@
+# The game: two copies (pods), so one can crash or restart while the other keeps serving.
+# Updates replace one pod at a time and only after the new one answers /readyz, so a version that
+# crashes on start never takes over: the old pods keep running and the new ones show CrashLoopBackOff.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oiltofly
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: oiltofly}
+  template:
+    metadata:
+      labels: {app: oiltofly}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      # The game stops if it can't reach the database for 10 seconds at start, so wait for it first.
+      initContainers:
+        - name: wait-for-db
+          image: postgres:17-alpine
+          command: ["sh", "-c", "until pg_isready -h db -U oiltofly -q; do sleep 1; done"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      containers:
+        - name: app
+          image: oiltofly:local   # up.ps1 builds the image and sets the real tag
+          imagePullPolicy: IfNotPresent
+          ports: [{name: http, containerPort: 8000}]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: oiltofly-db, key: password}}
+            - {name: DATABASE_URL, value: "postgresql://oiltofly:$(POSTGRES_PASSWORD)@db:5432/oiltofly"}
+            - {name: WEB_CONCURRENCY, value: "2"}
+            - {name: DB_POOL_SIZE, value: "5"}
+          # Starting up: wait up to a minute for the database. Ready: only gets players while the database answers.
+          # Alive: restarted if it stops answering at all for 30 seconds.
+          startupProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: oiltofly
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: oiltofly}
+---
+# Docker Desktop makes a LoadBalancer reachable on this computer: http://localhost:8080
+apiVersion: v1
+kind: Service
+metadata:
+  name: oiltofly
+spec:
+  type: LoadBalancer
+  selector: {app: oiltofly}
+  ports: [{name: http, port: 8080, targetPort: http}]

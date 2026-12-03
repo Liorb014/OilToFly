@@ -1,0 +1,11 @@
+# OilToFly on Kubernetes (made for the Kubernetes built into Docker Desktop).
+# Deploy with  k8s\up.ps1   and watch with  k8s\watch.ps1   (see DEPLOY.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: oiltofly
+labels:
+  - pairs: {app.kubernetes.io/part-of: oiltofly}
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - app.yaml
