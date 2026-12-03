@@ -1,15 +1,18 @@
-"""OilToFly game server: accounts, lobby and saved games. Rules live in game.py."""
+"""OilToFly game server: accounts, lobby, saved games, bots, chat and Premium. Rules live in game.py."""
+import base64
 import hashlib
 import json
+import re
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+import bots
 import db
 import game as rules
 import limits
@@ -18,6 +21,23 @@ import maps
 MIN_PLAYERS, MAX_PLAYERS = 2, 5
 MY_GAMES_LIMIT = 50  # newest finished games shown in "My games"; unfinished ones always come first
 LEADERBOARD_SIZE = 20  # players shown on the leaderboard
+
+# Someone whose screen stops asking about a running game for AWAY_AFTER seconds has left. The others are told
+# and wait WAIT_FOR_RETURN seconds more; then a bot plays that seat until the player is back.
+AWAY_AFTER = 8
+WAIT_FOR_RETURN = 10
+TOUCH_EVERY = 2.5  # seconds between "still here" notes, to keep database writes down
+BOT_DELAY = 1.2  # seconds between two bot moves, so people can follow them
+STAND_IN = "medium"  # the bot that plays for someone who left or was removed
+AUTO = ("bot", "away", "kicked")  # seats a bot plays
+
+SEAT_COLORS = ["#ff5fa2", "#00d1c1", "#ff8a3d", "#a98bff", "#a6e22e"]
+PALETTE = SEAT_COLORS + ["#e040fb", "#4fc3f7", "#ff6f61", "#64ffda", "#7c4dff", "#8d6e63", "#f48fb1"]  # Premium colours
+EMOTES = ("clap", "gg", "shock", "laugh", "fire", "cool", "cry", "heart")
+EMOTE_SHOWN = 8  # seconds an emote stays in the game view
+CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+AVATAR_BYTES = 60_000
+AVATAR_TYPES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG", "image/webp": b"RIFF"}
 
 db.init()
 app = FastAPI(title="OilToFly game server")
@@ -47,17 +67,32 @@ def ready():
     return {"ok": True}
 
 
+def moment():
+    return datetime.now(timezone.utc)
+
+
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    return moment().isoformat()
+
+
+def seconds_since(stamp, at):
+    return (at - datetime.fromisoformat(stamp)).total_seconds()
 
 
 def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+USERNAME = Field(min_length=3, max_length=24, pattern=r"^[\w-]+$")  # bots have a space in their name, people can't
+
+
 class NewPlayer(BaseModel):
-    username: str = Field(min_length=3, max_length=24, pattern=r"^[\w-]+$")
+    username: str = USERNAME
     country: str | None = Field(None, max_length=56)
+
+
+class NewName(BaseModel):
+    username: str = USERNAME
 
 
 class NewGame(BaseModel):
@@ -65,6 +100,7 @@ class NewGame(BaseModel):
     max_players: int = Field(MAX_PLAYERS, ge=MIN_PLAYERS, le=MAX_PLAYERS)
     map: str = "world"
     length: str = "normal"
+    private: bool = False
 
 
 class Settings(BaseModel):
@@ -81,13 +117,57 @@ class Move(BaseModel):
     tickets: list[int] | None = Field(None, max_length=3)
 
 
+class NewBot(BaseModel):
+    level: str = Field(pattern="^(easy|medium|hard)$")
+
+
+class Seat(BaseModel):
+    player_id: int
+
+
+class Code(BaseModel):
+    code: str = Field(min_length=4, max_length=12)
+
+
+class Text(BaseModel):
+    text: str = Field(min_length=1, max_length=200)
+
+
+class Letter(BaseModel):
+    to: str = Field(min_length=1, max_length=40)
+    text: str = Field(min_length=1, max_length=500)
+
+
+class Emote(BaseModel):
+    emote: str = Field(max_length=10)
+
+
+class Switch(BaseModel):
+    on: bool
+
+
+class Color(BaseModel):
+    color: str | None = Field(None, max_length=9)
+
+
+class Picture(BaseModel):
+    image: str | None = Field(None, max_length=90_000)
+
+
 def current_player(authorization: str = Header("")):
     token = authorization.removeprefix("Bearer ").strip()
     with db.transaction() as con:
-        row = con.one("SELECT id, username, country FROM players WHERE token_hash = ?", (digest(token),))
+        row = con.one("""SELECT id, username, country, premium, color, avatar_at FROM players
+                         WHERE token_hash = ? AND bot IS NULL""", (digest(token),))
     if not row:
         raise HTTPException(401, "Missing or invalid token")
-    return dict(row)
+    return {**dict(row), "premium": bool(row["premium"])}
+
+
+def premium_player(me=Depends(current_player)):
+    if not me["premium"]:
+        raise HTTPException(403, "Premium only")
+    return me
 
 
 def signed_in_or_not(authorization: str = Header("")):
@@ -119,19 +199,71 @@ def require_member(con, game_id, player_id):
                       (game_id, player_id)).fetchone()
     if not row:
         raise HTTPException(403, "You are not in this game")
+    if row["kicked"]:
+        raise HTTPException(403, "You were removed from this game")
     return row
 
 
+def seats(con, game_id):
+    return [dict(r) for r in con.execute(
+        """SELECT p.player_id, p.seat, p.seen, p.kicked, u.username, u.country, u.bot, u.premium, u.color, u.avatar_at
+           FROM participants p JOIN players u ON u.id = p.player_id WHERE game_id = ? ORDER BY seat""", (game_id,))]
+
+
+def presence(person, active, at):
+    """here, left (the others are waiting for them), away (a bot plays for them), kicked or bot; and seconds left to wait."""
+    if person["bot"]:
+        return "bot", None
+    if person["kicked"]:
+        return "kicked", None
+    if not active or person["seen"] is None:
+        return "here", None
+    gone = seconds_since(person["seen"], at)
+    if gone < AWAY_AFTER:
+        return "here", None
+    if gone < AWAY_AFTER + WAIT_FOR_RETURN:
+        return "left", max(1, round(AWAY_AFTER + WAIT_FOR_RETURN - gone))
+    return "away", None
+
+
+def colors(people):
+    """Each seat's colour: a Premium player's own colour unless someone earlier in the seat order has it."""
+    used, out = set(), {}
+    for p in people:
+        mine = p["color"] if p["premium"] and p["color"] in PALETTE else None
+        color = mine if mine and mine not in used else next(
+            c for c in [SEAT_COLORS[p["seat"] % len(SEAT_COLORS)]] + SEAT_COLORS + PALETTE if c not in used)
+        used.add(color)
+        out[p["player_id"]] = color
+    return out
+
+
+def public(person, color, active, at):
+    status, back_in = presence(person, active, at)
+    return {"player_id": person["player_id"], "username": person["username"], "country": person["country"],
+            "seat": person["seat"], "bot": person["bot"], "status": status, "back_in": back_in, "color": color,
+            "avatar": person["avatar_at"] if person["premium"] else None, "premium": bool(person["premium"])}
+
+
 def view(con, game_id, viewer_id):
-    row = find_game(con, game_id)
-    item = {k: row[k] for k in ("id", "name", "map", "length", "host_id", "status", "max_players", "version", "winner_id")}
-    item["players"] = [dict(r) for r in con.execute(
-        """SELECT p.player_id, u.username, u.country, p.seat FROM participants p
-           JOIN players u ON u.id = p.player_id WHERE game_id = ? ORDER BY seat""", (game_id,))]
+    row, at = find_game(con, game_id), moment()
+    active = row["status"] == "active"
+    item = {k: row[k] for k in ("id", "name", "map", "length", "host_id", "status", "max_players", "version", "winner_id",
+                                "code", "rematch_id")}
+    item["private"] = bool(row["private"])
+    people = seats(con, game_id)
+    paint = colors(people)
+    item["players"] = [public(p, paint[p["player_id"]], active, at) for p in people]
     item["board"] = rules.view(json.loads(row["state"]), viewer_id) if row["state"] else None
     item["log"] = [{**dict(r), "description": told(r["description"])} for r in con.execute(
         "SELECT move_number, player_id, description FROM moves WHERE game_id = ? ORDER BY move_number DESC LIMIT 12",
         (game_id,))]
+    talk = con.all("""SELECT id, from_id, kind, text, created_at FROM messages WHERE game_id = ?
+                      ORDER BY id DESC LIMIT 60""", (game_id,))
+    item["chat"] = [{"id": m["id"], "player_id": m["from_id"], "text": m["text"], "at": m["created_at"]}
+                    for m in reversed(talk) if m["kind"] == "chat"][-40:]
+    item["emotes"] = [{"id": m["id"], "player_id": m["from_id"], "emote": m["text"]} for m in reversed(talk)
+                      if m["kind"] == "emote" and seconds_since(m["created_at"], at) < EMOTE_SHOWN]
     return item
 
 
@@ -153,6 +285,55 @@ def save(con, game_id, state):
                      json.dumps(p["tickets"]), game_id, int(pid)))
 
 
+def record(con, game_id, version, pid, state, move):
+    """Apply one move, save it and add it to the history."""
+    description = rules.apply(state, pid, move)
+    save(con, game_id, state)
+    mine = state["players"][str(pid)]
+    con.execute("INSERT INTO moves VALUES (?,?,?,?,?,?,?)",
+                (game_id, version, pid, description, mine["score"], mine["planes"], now()))
+    return description
+
+
+def touch(con, game_id, player_id, at=None):
+    con.execute("UPDATE participants SET seen = ? WHERE game_id = ? AND player_id = ?",
+                ((at or moment()).isoformat(), game_id, player_id))
+
+
+def autoplayed(people, at):
+    """Seats a bot plays right now, with the bot's level."""
+    out = {}
+    for p in people:
+        status = presence(p, True, at)[0]
+        if status in AUTO:
+            out[p["player_id"]] = p["bot"] if status == "bot" else STAND_IN
+    return out
+
+
+def bot_turn(state, auto, last_move, at):
+    """Who a bot should move for now, or None."""
+    if state["phase"] == "setup":
+        return next((pid for pid in auto if state["players"][str(pid)]["offer"]), None)
+    if state["phase"] != "play" or rules.current(state) not in auto:
+        return None
+    return rules.current(state) if last_move is None or seconds_since(last_move, at) >= BOT_DELAY else None
+
+
+def drive(con, game_id, at):
+    """Let bots make the moves that are due: every bot's opening tickets, or one move of the player whose turn it is."""
+    row = find_game(con, game_id, lock=True)
+    if row["status"] != "active":
+        return
+    state, version = json.loads(row["state"]), row["version"]
+    auto = autoplayed(seats(con, game_id), at)
+    last_move = con.one("SELECT MAX(created_at) AS at FROM moves WHERE game_id = ?", (game_id,))["at"]
+    while (pid := bot_turn(state, auto, last_move, at)) is not None:
+        record(con, game_id, version, pid, state, bots.choose(state, pid, auto[pid]))
+        version, last_move = version + 1, at.isoformat()
+        if state["phase"] != "setup":
+            break  # one move at a time during play, so people can follow it
+
+
 @app.get("/")
 def index():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
@@ -168,7 +349,7 @@ def all_maps():
 
 @app.get("/me")
 def whoami(me=Depends(current_player)):
-    return me
+    return {**me, "palette": PALETTE}
 
 
 @app.post("/players", status_code=201)
@@ -185,23 +366,101 @@ def register(body: NewPlayer, request: Request):
     return {"player_id": pid, "username": body.username, "token": token}
 
 
+# ---------------- Premium: a free switch while testing; payments come later
+@app.post("/me/premium")
+def set_premium(body: Switch, me=Depends(current_player)):
+    with db.transaction(write=True) as con:
+        con.execute("UPDATE players SET premium = ? WHERE id = ?", (int(body.on), me["id"]))
+    return whoami(current_player_by_id(me["id"]))
+
+
+def current_player_by_id(pid):
+    with db.transaction() as con:
+        row = con.one("SELECT id, username, country, premium, color, avatar_at FROM players WHERE id = ?", (pid,))
+    return {**dict(row), "premium": bool(row["premium"])}
+
+
+@app.post("/me/name")
+def rename(body: NewName, me=Depends(premium_player)):
+    try:
+        with db.transaction(write=True) as con:
+            con.execute("UPDATE players SET username = ? WHERE id = ?", (body.username, me["id"]))
+    except db.IntegrityError:
+        raise HTTPException(409, "Username already taken")
+    return whoami(current_player_by_id(me["id"]))
+
+
+@app.post("/me/color")
+def recolor(body: Color, me=Depends(premium_player)):
+    if body.color is not None and body.color not in PALETTE:
+        raise HTTPException(422, "Pick one of the colours shown")
+    with db.transaction(write=True) as con:
+        con.execute("UPDATE players SET color = ? WHERE id = ?", (body.color, me["id"]))
+    return whoami(current_player_by_id(me["id"]))
+
+
+@app.post("/me/avatar")
+def set_avatar(body: Picture, me=Depends(premium_player)):
+    stored = None
+    if body.image is not None:
+        found = re.fullmatch(r"data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)", body.image)
+        try:
+            raw = base64.b64decode(found.group(2), validate=True) if found else b""
+        except ValueError:
+            raw = b""
+        kind = found.group(1) if found else None
+        if not raw or len(raw) > AVATAR_BYTES or not raw.startswith(AVATAR_TYPES[kind]) \
+                or (kind == "image/webp" and raw[8:12] != b"WEBP"):
+            raise HTTPException(422, "That picture can't be used")
+        stored = f"{kind},{found.group(2)}"
+    with db.transaction(write=True) as con:
+        con.execute("UPDATE players SET avatar = ?, avatar_at = ? WHERE id = ?",
+                    (stored, now() if stored else None, me["id"]))
+    return whoami(current_player_by_id(me["id"]))
+
+
+@app.get("/players/{player_id}/avatar")
+def avatar(player_id: int):
+    with db.transaction() as con:
+        row = con.one("SELECT avatar, premium FROM players WHERE id = ?", (player_id,)) if 0 < player_id < 2**31 else None
+    if not row or not row["avatar"] or not row["premium"]:
+        raise HTTPException(404, "No picture")
+    kind, data = row["avatar"].split(",", 1)
+    return Response(base64.b64decode(data), media_type=kind,
+                    headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
 @app.get("/me/games")
 def my_games(me=Depends(current_player)):
     with db.transaction() as con:
         rows = con.execute("""SELECT g.id, g.name, g.status, p.score, p.planes, g.winner_id FROM participants p
-            JOIN games g ON g.id = p.game_id WHERE p.player_id = ?
+            JOIN games g ON g.id = p.game_id WHERE p.player_id = ? AND p.kicked = 0
             ORDER BY g.status = 'finished', g.id DESC LIMIT ?""", (me["id"], MY_GAMES_LIMIT)).fetchall()
     return [dict(r) for r in rows]
+
+
+def new_code(con):
+    while True:
+        code = "".join(secrets.choice(CODE_LETTERS) for _ in range(6))
+        if not con.one("SELECT 1 AS x FROM games WHERE code = ? AND status = 'waiting'", (code,)):
+            return code
+
+
+def open_game(con, me, name, max_players, map_id, length, private):
+    gid = con.one("""INSERT INTO games (name, host_id, max_players, map, length, private, code, created_at)
+                     VALUES (?,?,?,?,?,?,?,?) RETURNING id""",
+                  (name, me["id"], max_players, map_id, length, int(private), new_code(con) if private else None, now()))["id"]
+    con.execute("INSERT INTO participants (game_id, player_id, seat) VALUES (?,?,0)", (gid, me["id"]))
+    return gid
 
 
 @app.post("/games", status_code=201)
 def create_game(body: NewGame, me=Depends(current_player)):
     check_settings(body)
+    if body.private and not me["premium"]:
+        raise HTTPException(403, "Premium only")
     with db.transaction(write=True) as con:
-        gid = con.one(
-            "INSERT INTO games (name, host_id, max_players, map, length, created_at) VALUES (?,?,?,?,?,?) RETURNING id",
-            (body.name, me["id"], body.max_players, body.map, body.length, now()))["id"]
-        con.execute("INSERT INTO participants (game_id, player_id, seat) VALUES (?,?,0)", (gid, me["id"]))
+        gid = open_game(con, me, body.name, body.max_players, body.map, body.length, body.private)
         return view(con, gid, me["id"])
 
 
@@ -209,25 +468,41 @@ def create_game(body: NewGame, me=Depends(current_player)):
 def open_games(me=Depends(current_player)):
     with db.transaction() as con:
         rows = con.execute("""SELECT g.id, g.name, g.map, g.length, g.max_players, COUNT(p.player_id) AS players
-            FROM games g JOIN participants p ON p.game_id = g.id WHERE g.status = 'waiting'
+            FROM games g JOIN participants p ON p.game_id = g.id WHERE g.status = 'waiting' AND g.private = 0
             GROUP BY g.id HAVING COUNT(p.player_id) < g.max_players ORDER BY g.id DESC LIMIT 100""").fetchall()
     return [dict(r) for r in rows]
+
+
+def take_seat(con, game, player_id):
+    if game["status"] != "waiting":
+        raise HTTPException(409, "Game already started")
+    ids = [r["player_id"] for r in con.execute("SELECT player_id FROM participants WHERE game_id = ?", (game["id"],))]
+    if player_id in ids:
+        raise HTTPException(409, "You already joined")
+    if len(ids) >= game["max_players"]:
+        raise HTTPException(409, "Game is full")
+    con.execute("INSERT INTO participants (game_id, player_id, seat) VALUES (?,?,?)", (game["id"], player_id, len(ids)))
 
 
 @app.post("/games/{game_id}/join")
 def join(game_id: int, me=Depends(current_player)):
     with db.transaction(write=True) as con:
         game = find_game(con, game_id, lock=True)
-        if game["status"] != "waiting":
-            raise HTTPException(409, "Game already started")
-        ids = [r["player_id"] for r in con.execute("SELECT player_id FROM participants WHERE game_id = ?", (game_id,))]
-        if me["id"] in ids:
-            raise HTTPException(409, "You already joined")
-        if len(ids) >= game["max_players"]:
-            raise HTTPException(409, "Game is full")
-        con.execute("INSERT INTO participants (game_id, player_id, seat) VALUES (?,?,?)",
-                    (game_id, me["id"], len(ids)))
+        if game["private"]:
+            raise HTTPException(403, "This game is private: join it with its code")
+        take_seat(con, game, me["id"])
         return view(con, game_id, me["id"])
+
+
+@app.post("/games/join-code")
+def join_with_code(body: Code, me=Depends(current_player)):
+    with db.transaction(write=True) as con:
+        found = con.one("SELECT id FROM games WHERE code = ? AND status = 'waiting'", (body.code.strip().upper(),))
+        if not found:
+            raise HTTPException(404, "No game is waiting with that code")
+        game = find_game(con, found["id"], lock=True)
+        take_seat(con, game, me["id"])
+        return view(con, game["id"], me["id"])
 
 
 @app.post("/games/{game_id}/settings")
@@ -240,6 +515,58 @@ def change_settings(game_id: int, body: Settings, me=Depends(current_player)):
         if game["status"] != "waiting":
             raise HTTPException(409, "Game already started")
         con.execute("UPDATE games SET map = ?, length = ? WHERE id = ?", (body.map, body.length, game_id))
+        return view(con, game_id, me["id"])
+
+
+def bot_account(con, level, taken):
+    """A computer player of this level that isn't in the game yet (made the first time it's needed)."""
+    for n in range(1, MAX_PLAYERS + 1):
+        name = f"Bot {level.title()} {n}"
+        row = con.one("SELECT id FROM players WHERE username = ?", (name,))
+        if not row:
+            row = con.one("""INSERT INTO players (username, country, token_hash, created_at, bot)
+                             VALUES (?,?,?,?,?) RETURNING id""", (name, None, digest(secrets.token_urlsafe(32)), now(), level))
+        if row["id"] not in taken:
+            return row["id"]
+    raise HTTPException(409, "Game is full")
+
+
+@app.post("/games/{game_id}/bots")
+def add_bot(game_id: int, body: NewBot, me=Depends(current_player)):
+    with db.transaction(write=True) as con:
+        game = find_game(con, game_id, lock=True)
+        if game["host_id"] != me["id"]:
+            raise HTTPException(403, "Only the host can add bots")
+        taken = {r["player_id"] for r in con.execute("SELECT player_id FROM participants WHERE game_id = ?", (game_id,))}
+        take_seat(con, game, bot_account(con, body.level, taken))
+        return view(con, game_id, me["id"])
+
+
+@app.post("/games/{game_id}/kick")
+def kick(game_id: int, body: Seat, me=Depends(current_player)):
+    """The host removes a bot before the start, or (Premium) a person: before the start they lose their seat,
+    during the game a bot takes it over."""
+    with db.transaction(write=True) as con:
+        game = find_game(con, game_id, lock=True)
+        if game["host_id"] != me["id"]:
+            raise HTTPException(403, "Only the host can remove players")
+        target = next((p for p in seats(con, game_id) if p["player_id"] == body.player_id), None)
+        if not target or target["kicked"]:
+            raise HTTPException(404, "That player is not in this game")
+        if target["player_id"] == me["id"]:
+            raise HTTPException(409, "You can't remove yourself")
+        if not target["bot"] and not me["premium"]:
+            raise HTTPException(403, "Premium only")
+        if game["status"] == "waiting":
+            con.execute("DELETE FROM participants WHERE game_id = ? AND player_id = ?", (game_id, target["player_id"]))
+            for p in seats(con, game_id):  # close the gap, lowest seat first so seats never collide
+                if p["seat"] > target["seat"]:
+                    con.execute("UPDATE participants SET seat = ? WHERE game_id = ? AND player_id = ?",
+                                (p["seat"] - 1, game_id, p["player_id"]))
+        elif game["status"] == "active" and not target["bot"]:
+            con.execute("UPDATE participants SET kicked = 1 WHERE game_id = ? AND player_id = ?", (game_id, target["player_id"]))
+        else:
+            raise HTTPException(409, "That player can't be removed now")
         return view(con, game_id, me["id"])
 
 
@@ -256,17 +583,69 @@ def start(game_id: int, me=Depends(current_player)):
         if len(ids) < MIN_PLAYERS:
             raise HTTPException(409, f"Need at least {MIN_PLAYERS} players")
         save(con, game_id, rules.new_game(ids, game["map"], game["length"]))
+        con.execute("UPDATE participants SET seen = ? WHERE game_id = ?", (now(), game_id))
         return view(con, game_id, me["id"])
+
+
+@app.post("/games/{game_id}/rematch")
+def rematch(game_id: int, me=Depends(current_player)):
+    """Play again with the same people, bots and map. The first to ask opens the new game; the others join it."""
+    with db.transaction(write=True) as con:
+        game = find_game(con, game_id, lock=True)
+        require_member(con, game_id, me["id"])
+        if game["status"] != "finished":
+            raise HTTPException(409, "The game is not over yet")
+        if game["rematch_id"]:
+            again = find_game(con, game["rematch_id"], lock=True)
+            if not con.one("SELECT 1 AS x FROM participants WHERE game_id = ? AND player_id = ?", (again["id"], me["id"])):
+                take_seat(con, again, me["id"])
+            return view(con, again["id"], me["id"])
+        gid = open_game(con, me, game["name"], game["max_players"], game["map"], game["length"], game["private"])
+        for seat, p in enumerate((p for p in seats(con, game_id) if p["bot"]), 1):
+            con.execute("INSERT INTO participants (game_id, player_id, seat) VALUES (?,?,?)", (gid, p["player_id"], seat))
+        con.execute("UPDATE games SET rematch_id = ? WHERE id = ?", (gid, game_id))
+        return view(con, gid, me["id"])
 
 
 @app.get("/games/{game_id}/stamp")
 def stamp(game_id: int, me=Depends(current_player)):
-    """A tiny fingerprint that clients poll; they fetch the whole game only when it changes."""
+    """A tiny fingerprint that clients poll; they fetch the whole game only when it changes.
+    Polling also tells the server who is still here, and lets bots make the moves that are due."""
+    at = moment()
     with db.transaction() as con:
         game = find_game(con, game_id)
+        mine = require_member(con, game_id, me["id"])
+        people = seats(con, game_id)
+        last_move = con.one("SELECT MAX(created_at) AS at FROM moves WHERE game_id = ?", (game_id,))["at"]
+    active = game["status"] == "active"
+    stale = active and (mine["seen"] is None or seconds_since(mine["seen"], at) >= TOUCH_EVERY)
+    auto = autoplayed(people, at) if active else {}
+    due = bool(auto) and bot_turn(json.loads(game["state"]), auto, last_move, at) is not None
+    if stale or due:
+        with db.transaction(write=True) as con:
+            if stale:
+                touch(con, game_id, me["id"], at)
+            if due:
+                drive(con, game_id, at)
+            game, people = find_game(con, game_id), seats(con, game_id)
+    with db.transaction() as con:
+        said = con.one("SELECT MAX(id) AS id FROM messages WHERE game_id = ?", (game_id,))["id"]
+    states = "".join(presence(p, active, at)[0][0] for p in people)
+    return {"stamp": f"{game['version']}.{len(people)}.{game['status']}.{game['map']}.{game['length']}."
+                     f"{states}.{said}.{game['rematch_id']}"}
+
+
+@app.post("/games/{game_id}/leave")
+def leave(game_id: int, body: dict | None = Body(None), authorization: str = Header("")):
+    """The player closed the game screen. The token may come in the body, from a page that is closing."""
+    token = (body or {}).get("token") if not authorization else None
+    me = current_player(authorization or f"Bearer {token if isinstance(token, str) else ''}")
+    with db.transaction(write=True) as con:
+        game = find_game(con, game_id)
         require_member(con, game_id, me["id"])
-        count = con.one("SELECT COUNT(*) AS n FROM participants WHERE game_id = ?", (game_id,))["n"]
-    return {"stamp": f"{game['version']}.{count}.{game['status']}.{game['map']}.{game['length']}"}
+        if game["status"] == "active":  # counts as gone right away; the others still wait for them
+            touch(con, game_id, me["id"], moment() - timedelta(seconds=AWAY_AFTER))
+    return {"ok": True}
 
 
 @app.get("/games/{game_id}")
@@ -290,13 +669,10 @@ def play_move(game_id: int, body: Move, me=Depends(current_player)):
         if body.version != row["version"] and not at_once:
             raise HTTPException(409, "The game changed, try again")
         try:
-            description = rules.apply(state, me["id"], body.model_dump(exclude={"version"}))
+            record(con, game_id, row["version"], me["id"], state, body.model_dump(exclude={"version"}))
         except rules.RuleError as error:
             raise HTTPException(409, str(error))
-        save(con, game_id, state)
-        mine = state["players"][str(me["id"])]
-        con.execute("INSERT INTO moves VALUES (?,?,?,?,?,?,?)",
-                    (game_id, row["version"], me["id"], description, mine["score"], mine["planes"], now()))
+        touch(con, game_id, me["id"])
         return view(con, game_id, me["id"])
 
 
@@ -314,15 +690,97 @@ def history(game_id: int, me=Depends(current_player)):
     return moves
 
 
-# Each player's best finished game. Points are secret during a game, so only finished games count.
+# ---------------- talking: game chat and emotes for everyone in a game, direct messages between two players
+def say(con, me, game_id, to_id, kind, text):
+    if not limits.messages.allow(me["id"]):
+        raise HTTPException(429, "Too many requests, slow down")
+    con.execute("INSERT INTO messages (game_id, from_id, to_id, kind, text, created_at) VALUES (?,?,?,?,?,?)",
+                (game_id, me["id"], to_id, kind, text, now()))
+
+
+@app.post("/games/{game_id}/chat")
+def chat(game_id: int, body: Text, me=Depends(premium_player)):
+    with db.transaction(write=True) as con:
+        find_game(con, game_id)
+        require_member(con, game_id, me["id"])
+        say(con, me, game_id, None, "chat", body.text.strip() or "…")
+    return {"ok": True}
+
+
+@app.post("/games/{game_id}/emote")
+def emote(game_id: int, body: Emote, me=Depends(premium_player)):
+    if body.emote not in EMOTES:
+        raise HTTPException(422, "Unknown emote")
+    with db.transaction(write=True) as con:
+        find_game(con, game_id)
+        require_member(con, game_id, me["id"])
+        say(con, me, game_id, None, "emote", body.emote)
+    return {"ok": True}
+
+
+@app.post("/me/messages", status_code=201)
+def send_message(body: Letter, me=Depends(premium_player)):
+    with db.transaction(write=True) as con:
+        other = con.one("SELECT id FROM players WHERE lower(username) = lower(?) AND bot IS NULL", (body.to.strip(),))
+        if not other:
+            raise HTTPException(404, "No player with that name")
+        if other["id"] == me["id"]:
+            raise HTTPException(409, "You can't write to yourself")
+        say(con, me, None, other["id"], "dm", body.text.strip() or "…")
+    return {"ok": True, "player_id": other["id"]}
+
+
+@app.get("/me/messages")
+def conversations(me=Depends(current_player)):
+    """Everyone this player has written with, newest first, with the last message and how many are unread."""
+    with db.transaction() as con:
+        rows = con.all("""SELECT m.from_id, m.to_id, m.text, m.created_at, m.seen FROM messages m
+            WHERE m.kind = 'dm' AND (m.from_id = ? OR m.to_id = ?) ORDER BY m.id DESC LIMIT 1000""", (me["id"], me["id"]))
+        talks = {}
+        for m in rows:
+            other = m["to_id"] if m["from_id"] == me["id"] else m["from_id"]
+            talk = talks.setdefault(other, {"player_id": other, "last": m["text"], "at": m["created_at"], "unread": 0})
+            talk["unread"] += int(m["to_id"] == me["id"] and not m["seen"])
+        for other, talk in talks.items():
+            p = con.one("SELECT username, premium, avatar_at FROM players WHERE id = ?", (other,))
+            talk.update(username=p["username"], avatar=p["avatar_at"] if p["premium"] else None)
+    return list(talks.values())
+
+
+@app.get("/me/messages/{other_id}")
+def conversation(other_id: int, me=Depends(current_player)):
+    with db.transaction(write=True) as con:
+        other = con.one("SELECT id, username, premium, avatar_at FROM players WHERE id = ? AND bot IS NULL",
+                        (other_id,)) if 0 < other_id < 2**31 else None
+        if not other:
+            raise HTTPException(404, "No player with that name")
+        rows = con.all("""SELECT id, from_id, text, created_at FROM messages WHERE kind = 'dm'
+            AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)) ORDER BY id DESC LIMIT 100""",
+                       (me["id"], other_id, other_id, me["id"]))
+        con.execute("UPDATE messages SET seen = 1 WHERE kind = 'dm' AND to_id = ? AND from_id = ? AND seen = 0",
+                    (me["id"], other_id))
+    return {"with": {"player_id": other["id"], "username": other["username"],
+                     "avatar": other["avatar_at"] if other["premium"] else None},
+            "messages": [{"id": m["id"], "from_id": m["from_id"], "text": m["text"], "at": m["created_at"]}
+                         for m in reversed(rows)]}
+
+
+@app.get("/me/unread")
+def unread(me=Depends(current_player)):
+    with db.transaction() as con:
+        n = con.one("SELECT COUNT(*) AS n FROM messages WHERE kind = 'dm' AND to_id = ? AND seen = 0", (me["id"],))["n"]
+    return {"messages": n}
+
+
+# Each person's best finished game. Points are secret during a game, so only finished games count; bots don't.
 BEST = """WITH played AS (
     SELECT p.player_id, p.score, g.map,
            ROW_NUMBER() OVER (PARTITION BY p.player_id ORDER BY p.score DESC, g.id) AS n,
            COUNT(*) OVER (PARTITION BY p.player_id) AS games,
            SUM(CASE WHEN g.winner_id = p.player_id THEN 1 ELSE 0 END) OVER (PARTITION BY p.player_id) AS wins
-    FROM participants p JOIN games g ON g.id = p.game_id WHERE g.status = 'finished')
+    FROM participants p JOIN games g ON g.id = p.game_id WHERE g.status = 'finished' AND p.kicked = 0)
   SELECT u.id AS player_id, u.username, u.country, b.score, b.map, b.games, b.wins
-  FROM played b JOIN players u ON u.id = b.player_id WHERE b.n = 1"""
+  FROM played b JOIN players u ON u.id = b.player_id WHERE b.n = 1 AND u.bot IS NULL"""
 
 
 @app.get("/leaderboard")

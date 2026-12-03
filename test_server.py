@@ -475,3 +475,228 @@ def test_double_route_lanes_depend_on_the_number_of_players():
         else:
             with pytest.raises(game.RuleError, match="Double route"):
                 game.route_cost(state, 2, other["id"], "wild")
+
+
+# ---------------- bots, leaving, rematch
+import base64
+import json
+from datetime import datetime, timedelta, timezone
+
+import bots
+import db
+
+
+def me_id(headers):
+    return client.get("/me", headers=headers).json()["id"]
+
+
+def stored_state(gid):
+    with db.transaction() as con:
+        return json.loads(con.one("SELECT state FROM games WHERE id = ?", (gid,))["state"])
+
+
+def set_seen(gid, pid, seconds_ago):
+    at = (datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)).isoformat()
+    with db.transaction(write=True) as con:
+        con.execute("UPDATE participants SET seen = ? WHERE game_id = ? AND player_id = ?", (at, gid, pid))
+
+
+def human_turn(gid, headers, pid):
+    """Make one move for a person if they have something to do; True if they moved."""
+    state = stored_state(gid)
+    mine = state["players"][str(pid)]
+    if state["phase"] == "finished" or not (mine["offer"] or (state["phase"] == "play" and game.current(state) == pid)):
+        return False
+    version = client.get(f"/games/{gid}", headers=headers).json()["version"]
+    r = client.post(f"/games/{gid}/moves", json={"version": version, **bots.choose(state, pid, "medium")}, headers=headers)
+    assert r.status_code == 200, r.text
+    return True
+
+
+@pytest.mark.parametrize("level", bots.LEVELS)
+def test_bots_always_find_a_legal_move_and_finish_the_game(level):
+    for map_id in ("world", "europe"):
+        state = game.new_game([1, 2, 3], map_id, "quick")
+        for _ in range(3000):
+            if state["phase"] == "finished":
+                break
+            pid = next(p for p in (1, 2, 3) if state["players"][str(p)]["offer"]) if state["phase"] == "setup" else game.current(state)
+            game.apply(state, pid, bots.choose(state, pid, level))   # raises if a bot ever picks an illegal move
+        assert state["phase"] == "finished"
+
+
+def test_the_host_adds_bots_and_they_play_a_whole_game(monkeypatch):
+    monkeypatch.setattr(server, "BOT_DELAY", 0)
+    a = player("botgame")
+    gid = new_game(a, map="europe", length="quick")
+    for level in ("easy", "hard"):
+        r = client.post(f"/games/{gid}/bots", json={"level": level}, headers=a)
+        assert r.status_code == 200, r.text
+    assert client.post(f"/games/{gid}/bots", json={"level": "genius"}, headers=a).status_code == 422
+    players = client.get(f"/games/{gid}", headers=a).json()["players"]
+    assert [p["bot"] for p in players] == [None, "easy", "hard"]
+    client.post(f"/games/{gid}/start", headers=a)
+    pid = me_id(a)
+    for _ in range(2000):
+        if not human_turn(gid, a, pid):
+            client.get(f"/games/{gid}/stamp", headers=a)   # polling lets the bots move
+        if client.get(f"/games/{gid}", headers=a).json()["status"] == "finished":
+            break
+    seen = client.get(f"/games/{gid}", headers=a).json()
+    assert seen["status"] == "finished" and len(seen["board"]["results"]) == 3
+    moves = client.get(f"/games/{gid}/moves", headers=a).json()
+    assert {m["player_id"] for m in moves} == {p["player_id"] for p in players}
+
+
+def test_a_player_who_leaves_is_waited_for_then_a_bot_plays_until_they_return(monkeypatch):
+    monkeypatch.setattr(server, "BOT_DELAY", 0)
+    a, b = player("stay"), player("goes")
+    ids = me_id(a), me_id(b)
+    gid = new_game(a)
+    client.post(f"/games/{gid}/join", headers=b)
+    client.post(f"/games/{gid}/start", headers=a)
+    status = lambda: {p["player_id"]: (p["status"], p["back_in"]) for p in client.get(f"/games/{gid}", headers=a).json()["players"]}
+    assert status()[ids[1]] == ("here", None)
+    set_seen(gid, ids[1], 9)   # b has been quiet for 9 seconds: the others are told and wait
+    state, back_in = status()[ids[1]]
+    assert state == "left" and 1 <= back_in <= 10
+    client.get(f"/games/{gid}/stamp", headers=a)
+    assert stored_state(gid)["players"][str(ids[1])]["offer"]   # nobody chose b's tickets while waiting
+    set_seen(gid, ids[1], 20)   # still not back: a bot takes over
+    assert status()[ids[1]] == ("away", None)
+    client.get(f"/games/{gid}/stamp", headers=a)
+    assert not stored_state(gid)["players"][str(ids[1])]["offer"]   # the bot kept b's opening tickets
+    for _ in range(8):   # whenever it's b's turn, the bot moves for them
+        if stored_state(gid)["phase"] == "play" and game.current(stored_state(gid)) == ids[1]:
+            client.get(f"/games/{gid}/stamp", headers=a)
+        else:
+            human_turn(gid, a, ids[0])
+    assert any(m["player_id"] == ids[1] and m["description"] != "kept 2 tickets"
+               for m in client.get(f"/games/{gid}/moves", headers=a).json())
+    client.get(f"/games/{gid}/stamp", headers=b)   # b is back
+    assert status()[ids[1]] == ("here", None)
+
+
+def test_closing_the_game_screen_counts_as_leaving_right_away():
+    a, b = player("close_a"), player("close_b")
+    gid = new_game(a)
+    client.post(f"/games/{gid}/join", headers=b)
+    client.post(f"/games/{gid}/start", headers=a)
+    token = b["Authorization"].removeprefix("Bearer ")
+    assert client.post(f"/games/{gid}/leave", json={"token": token}).status_code == 200   # as sent by a closing page
+    gone = next(p for p in client.get(f"/games/{gid}", headers=a).json()["players"] if p["player_id"] == me_id(b))
+    assert gone["status"] == "left" and gone["back_in"] >= 8
+    assert client.post(f"/games/{gid}/leave", json={"token": "nope"}).status_code == 401
+
+
+def test_rematch_brings_the_same_players_and_bots_back():
+    a, b = player("again_a"), player("again_b")
+    gid = new_game(a, map="asia")
+    client.post(f"/games/{gid}/join", headers=b)
+    client.post(f"/games/{gid}/bots", json={"level": "medium"}, headers=a)
+    client.post(f"/games/{gid}/start", headers=a)
+    assert client.post(f"/games/{gid}/rematch", headers=b).status_code == 409   # not over yet
+    with db.transaction(write=True) as con:
+        con.execute("UPDATE games SET status = 'finished' WHERE id = ?", (gid,))
+    first = client.post(f"/games/{gid}/rematch", headers=b).json()   # b asks first and hosts the new game
+    assert first["status"] == "waiting" and first["map"] == "asia" and first["host_id"] == me_id(b)
+    assert [p["bot"] for p in first["players"]] == [None, "medium"]
+    assert client.get(f"/games/{gid}", headers=a).json()["rematch_id"] == first["id"]
+    second = client.post(f"/games/{gid}/rematch", headers=a).json()   # a joins the same new game
+    assert second["id"] == first["id"] and len(second["players"]) == 3
+    assert client.post(f"/games/{gid}/rematch", headers=a).json()["id"] == first["id"]   # asking twice is fine
+
+
+# ---------------- Premium
+PNG = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 40).decode()
+
+
+def test_premium_features_are_locked_until_premium_is_switched_on():
+    a, b = player("free_a"), player("free_b")
+    gid = new_game(a)
+    client.post(f"/games/{gid}/join", headers=b)
+    locked = [(f"/games/{gid}/chat", {"text": "hi"}), (f"/games/{gid}/emote", {"emote": "gg"}),
+              ("/me/name", {"username": f"new_{RUN}"}), ("/me/color", {"color": "#e040fb"}),
+              ("/me/avatar", {"image": PNG}), ("/me/messages", {"to": f"free_b_{RUN}", "text": "hi"}),
+              ("/games", {"name": "secret", "private": True}), (f"/games/{gid}/kick", {"player_id": me_id(b)})]
+    for path, body in locked:
+        assert client.post(path, json=body, headers=a).status_code == 403, path
+    assert client.get("/me", headers=a).json()["premium"] is False
+    assert client.post("/me/premium", json={"on": True}, headers=a).json()["premium"] is True
+    for path, body in locked:
+        assert client.post(path, json=body, headers=a).status_code in (200, 201), path
+    assert client.post("/me/premium", json={"on": False}, headers=a).json()["premium"] is False   # the test switch goes both ways
+
+
+def test_chat_emotes_and_direct_messages():
+    a, b = player("talk_a"), player("talk_b")
+    client.post("/me/premium", json={"on": True}, headers=a)
+    gid = new_game(a)
+    client.post(f"/games/{gid}/join", headers=b)
+    before = client.get(f"/games/{gid}/stamp", headers=b).json()
+    client.post(f"/games/{gid}/chat", json={"text": "  good luck!  "}, headers=a)
+    client.post(f"/games/{gid}/emote", json={"emote": "clap"}, headers=a)
+    assert client.post(f"/games/{gid}/emote", json={"emote": "rude"}, headers=a).status_code == 422
+    assert client.get(f"/games/{gid}/stamp", headers=b).json() != before   # others fetch the game again
+    seen = client.get(f"/games/{gid}", headers=b).json()   # everyone in the game reads the chat
+    assert [(m["player_id"], m["text"]) for m in seen["chat"]] == [(me_id(a), "good luck!")]
+    assert [e["emote"] for e in seen["emotes"]] == ["clap"]
+    outsider = player("talk_c")
+    assert client.get(f"/games/{gid}", headers=outsider).status_code == 403
+    sent = client.post("/me/messages", json={"to": f"TALK_B_{RUN}", "text": "rematch later?"}, headers=a)
+    assert sent.status_code == 201
+    assert client.post("/me/messages", json={"to": "Bot Easy 1", "text": "hi"}, headers=a).status_code == 404
+    assert client.get("/me/unread", headers=b).json() == {"messages": 1}
+    talks = client.get("/me/messages", headers=b).json()
+    assert talks[0]["username"] == f"talk_a_{RUN}" and talks[0]["unread"] == 1
+    talk = client.get(f"/me/messages/{me_id(a)}", headers=b).json()
+    assert [m["text"] for m in talk["messages"]] == ["rematch later?"]
+    assert client.get("/me/unread", headers=b).json() == {"messages": 0}   # opening the conversation reads it
+    assert client.post("/me/messages", json={"to": f"talk_a_{RUN}", "text": "yes"}, headers=b).status_code == 403   # b is not Premium
+
+
+def test_premium_profile_name_colour_and_picture():
+    a, b = player("look_a"), player("look_b")
+    for h in (a, b):
+        client.post("/me/premium", json={"on": True}, headers=h)
+    assert client.post("/me/name", json={"username": f"look_b_{RUN}"}, headers=a).status_code == 409
+    assert client.post("/me/name", json={"username": "no spaces"}, headers=a).status_code == 422
+    assert client.post("/me/name", json={"username": f"pilot_{RUN}"}, headers=a).json()["username"] == f"pilot_{RUN}"
+    assert client.post("/me/color", json={"color": "#123456"}, headers=a).status_code == 422
+    for h in (a, b):   # both want the same colour: the first seat gets it
+        client.post("/me/color", json={"color": "#e040fb"}, headers=h)
+    gid = new_game(a)
+    client.post(f"/games/{gid}/join", headers=b)
+    painted = [p["color"] for p in client.get(f"/games/{gid}", headers=a).json()["players"]]
+    assert painted[0] == "#e040fb" and painted[1] != "#e040fb"
+    assert client.post("/me/avatar", json={"image": "data:image/png;base64,bm90IGFuIGltYWdl"}, headers=a).status_code == 422
+    assert client.post("/me/avatar", json={"image": "data:image/svg+xml;base64,PHN2Zz4="}, headers=a).status_code == 422
+    assert client.post("/me/avatar", json={"image": PNG}, headers=a).json()["avatar_at"]
+    picture = client.get(f"/players/{me_id(a)}/avatar")
+    assert picture.status_code == 200 and picture.headers["content-type"] == "image/png" and picture.content.startswith(b"\x89PNG")
+    client.post("/me/premium", json={"on": False}, headers=a)   # Premium ends: the picture and colour stop showing
+    assert client.get(f"/players/{me_id(a)}/avatar").status_code == 404
+    assert client.get(f"/games/{gid}", headers=b).json()["players"][0]["color"] == server.SEAT_COLORS[0]
+
+
+def test_private_games_and_removing_players():
+    host, guest, other = player("priv_h"), player("priv_g"), player("priv_o")
+    client.post("/me/premium", json={"on": True}, headers=host)
+    made = client.post("/games", json={"name": "friends only", "private": True}, headers=host).json()
+    gid, code = made["id"], made["code"]
+    assert made["private"] and len(code) == 6
+    assert gid not in [g["id"] for g in client.get("/games", headers=guest).json()]
+    assert client.post(f"/games/{gid}/join", headers=guest).status_code == 403
+    assert client.post("/games/join-code", json={"code": "ZZZZZZ"}, headers=guest).status_code == 404
+    assert client.post("/games/join-code", json={"code": code.lower()}, headers=guest).json()["id"] == gid
+    client.post("/games/join-code", json={"code": code}, headers=other)
+    client.post(f"/games/{gid}/bots", json={"level": "easy"}, headers=host)
+    assert client.post(f"/games/{gid}/kick", json={"player_id": me_id(host)}, headers=guest).status_code == 403   # only the host
+    seats_after = client.post(f"/games/{gid}/kick", json={"player_id": me_id(guest)}, headers=host).json()["players"]
+    assert [p["seat"] for p in seats_after] == [0, 1, 2] and me_id(guest) not in [p["player_id"] for p in seats_after]
+    client.post(f"/games/{gid}/start", headers=host)
+    client.post(f"/games/{gid}/kick", json={"player_id": me_id(other)}, headers=host)   # during the game a bot takes the seat
+    assert client.get(f"/games/{gid}", headers=other).status_code == 403
+    assert gid not in [g["id"] for g in client.get("/me/games", headers=other).json()]
+    kicked = next(p for p in client.get(f"/games/{gid}", headers=host).json()["players"] if p["player_id"] == me_id(other))
+    assert kicked["status"] == "kicked"

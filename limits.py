@@ -24,4 +24,5 @@ class Bucket:
 
 
 requests = Bucket(float(os.getenv("RATE_PER_SECOND", "20")), float(os.getenv("RATE_BURST", "80")))
+messages = Bucket(float(os.getenv("MESSAGES_PER_SECOND", "1")), float(os.getenv("MESSAGES_BURST", "5")))  # per player
 signups = Bucket(float(os.getenv("SIGNUPS_PER_HOUR", "30")) / 3600, float(os.getenv("SIGNUPS_PER_HOUR", "30")))

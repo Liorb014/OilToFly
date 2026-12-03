@@ -38,6 +38,26 @@ SCHEMA = [
   player_id INTEGER NOT NULL REFERENCES players(id), description TEXT NOT NULL,
   score_after INTEGER NOT NULL, planes_after INTEGER NOT NULL, created_at TEXT NOT NULL,
   PRIMARY KEY (game_id, move_number))""",
+    """CREATE TABLE IF NOT EXISTS messages (
+  id {id}, game_id INTEGER REFERENCES games(id), from_id INTEGER NOT NULL REFERENCES players(id),
+  to_id INTEGER REFERENCES players(id), kind TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL,
+  seen INTEGER NOT NULL DEFAULT 0)""",
+    "CREATE INDEX IF NOT EXISTS messages_game ON messages (game_id, id)",
+    "CREATE INDEX IF NOT EXISTS messages_to ON messages (to_id, from_id, id)",
+]
+
+# Columns added after the first version; existing databases get them on start.
+COLUMNS = [
+    ("players", "bot", "TEXT"),  # easy / medium / hard for computer players, empty for people
+    ("players", "premium", "INTEGER NOT NULL DEFAULT 0"),
+    ("players", "color", "TEXT"),
+    ("players", "avatar", "TEXT"),  # "image/jpeg,<base64>"
+    ("players", "avatar_at", "TEXT"),
+    ("participants", "seen", "TEXT"),  # last time this player's screen asked about the game
+    ("participants", "kicked", "INTEGER NOT NULL DEFAULT 0"),
+    ("games", "private", "INTEGER NOT NULL DEFAULT 0"),
+    ("games", "code", "TEXT"),
+    ("games", "rematch_id", "INTEGER"),
 ]
 
 _pool = None
@@ -104,3 +124,9 @@ def init():
             con.execute("SELECT pg_advisory_xact_lock(724001)")
         for statement in SCHEMA:
             con.execute(statement.format(id=id_type))
+        for table, column, kind in COLUMNS:
+            if IS_POSTGRES:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {kind}")
+            elif column not in {row["name"] for row in con.all(f"PRAGMA table_info({table})")}:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+        con.execute("CREATE INDEX IF NOT EXISTS games_code ON games (code)")
