@@ -623,6 +623,8 @@ def stamp(game_id: int, me=Depends(current_player)):
     due = bool(auto) and bot_turn(json.loads(game["state"]), auto, last_move, at) is not None
     if stale or due:
         with db.transaction(write=True) as con:
+            if due:  # the game before the seat, the order moves lock them in; the other way round two requests can
+                find_game(con, game_id, lock=True)  # wait for each other forever (Postgres then kills one: a 500)
             if stale:
                 touch(con, game_id, me["id"], at)
             if due:

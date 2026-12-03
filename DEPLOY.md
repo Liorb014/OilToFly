@@ -76,30 +76,60 @@ deploying (Render: Settings > Auto-Deploy > "After CI checks pass", where your p
 then never goes online.
 
 ## Bigger than one server
-Not set up yet: Kubernetes in the cloud and a load-test script.
+Not set up yet: Kubernetes in the cloud. To see how many players a setup can take, see Capacity below.
 When one server is no longer enough, the usual next steps are a bigger server first (raise `WEB_CONCURRENCY`),
 then a managed PostgreSQL (put its address in `DATABASE_URL`), then several app servers behind one proxy.
 With several app servers, rate limits need a shared store (see Known limits).
 
 ## Capacity
-Load test on a 2-CPU test machine (3-4 server processes plus PostgreSQL 16, the load tester on the same machine,
-no network delay, no HTTPS):
+`tools/loadtest.py` plays the game with hundreds of simulated players, each doing what the web page does: it
+checks the game every 2 seconds (every 0.7 s while a bot is about to move), fetches the game when it changed,
+checks for messages every 4th time and moves after a few seconds of thought. Tables have three people and a bot,
+a third of the players have Premium and chat, and one in ten waits in the list of open games. That is about
+**1 request per second per player**. Run it against Kubernetes on your computer (or the dev server), never the
+live game:
 
-| Simulated players | Requests per second | 99% answered within | Errors |
-|---|---|---|---|
-| 200 | 102 | 26 ms | 0 |
-| 500 | 232 | 1.2 s | 0 |
-| 1000 | 238 | 5.6 s | 1 |
+    pip install -r requirements-dev.txt
+    python tools/loadtest.py --players 100,250,500 --minutes 2
 
-So about 200 active players were smooth and 500 or more were slow on that machine. The load-test script used for
-these numbers is not in this repository, so measure your own server with any HTTP load tool, against a test
-server (raise `RATE_PER_SECOND` and `RATE_BURST` there), never the live one.
+Results in December 2026 on Docker Desktop's Kubernetes as set up in `k8s/`: 2 game pods with 2 server
+processes each and PostgreSQL 17, on a 12-CPU desktop that also ran the test, with no internet or HTTPS in between:
+
+| Players | Requests per second | Half answered within | 99% answered within | A player's screen updated at least every (99%) | Server errors | Game servers CPU | Database CPU |
+|---|---|---|---|---|---|---|---|
+| 100 | 104 | 13 ms | 39 ms | 2.4 s | 0 | 0.8 cores | 0.3 cores |
+| 250 | 249 | 25 ms | 0.7 s | 3.5 s | 0 | 3.1 cores | 0.9 cores |
+| 500 | 269 | 1.0 s | 1.9 s | 6.4 s (once 9.2 s) | 0 | 5.1 cores | 1.2 cores |
+
+What it showed:
+- **Nothing crashed.** Too many players makes the game slow, not dead: the pods stayed under 200 MB and kept
+  answering. (A few connections were closed at the moment they were reused, 5 out of 30,000 requests at 500
+  players; browsers retry those on their own.)
+- **The game servers' CPU runs out first.** Four server processes answered at most about 270 requests a second.
+  At 500 players each screen updated every 4 seconds instead of 2, sometimes after 9. When 8 seconds pass without
+  a check, the game shows the player as gone and the others wait for them, then a bot plays for them. That is
+  what players would notice first. The database still had room.
+- **Why a request costs so much (about 12 ms of CPU):** mostly trips to the database, not the game itself. One
+  check of the game makes about 18 trips, and only 6 of them fetch anything. Every transaction also checks the
+  connection, begins, sets read-only and commits, and a check uses three transactions: the player's token, the
+  game, and the latest chat message.
+- **Rule of thumb today:** about 80 players per CPU core run smoothly, and each server process uses at most a
+  little over one core. On a real server set `WEB_CONCURRENCY` to its number of CPUs. Cloud CPUs, especially on
+  small shared plans, can be slower than a desktop's, so run the test against a copy of the real size before a
+  big event.
+
+What would help, biggest first:
+1. Fewer database trips per request: check connections only when one breaks, begin read-only in one step, and
+   one transaction per check. That would take a check from about 18 trips to about 8.
+2. More CPU: a bigger server with a matching `WEB_CONCURRENCY`, then more app servers (they need PostgreSQL,
+   which had room to spare here).
+3. Checking a little less often while a bot is about to move (1 s instead of 0.7 s).
 
 ## Before inviting a crowd
 - [ ] HTTPS works and port 8000 and the database are not reachable from the internet
 - [ ] A backup was restored successfully once
 - [ ] Something alerts you when `https://YOUR-DOMAIN/readyz` stops answering (any uptime monitor)
-- [ ] Load test run on the real server size
+- [ ] Load test (`tools/loadtest.py`) run against a test copy the size of the real server
 - [ ] A privacy notice: you store usernames and countries
 
 ## Known limits
