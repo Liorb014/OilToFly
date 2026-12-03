@@ -177,11 +177,12 @@
   @media (max-width:600px) { header { flex-wrap:wrap; gap:6px; padding:8px 10px } header h1 { flex-basis:100% } header button { padding:4px 10px }
     header h1 button { padding:0 } #who { flex:1 } .setting { flex-wrap:wrap } }
   header h1 button { background:none; border:0; padding:0; color:inherit; font:inherit }
-  /* at least as tall as the globe, so the globe never reaches up under the top bar; the content sits in its middle */
-  .home { max-width:520px; margin:36px auto; padding:0 16px; text-align:center; position:relative; z-index:0;
-          display:flex; flex-direction:column; justify-content:center; min-height:min(760px, 100vw) }
+  /* Fills the screen below the top bar (--bar is its height), so the welcome page needs no scrolling; the globe fits
+     inside it and never reaches up under the bar, and the content sits in its middle. Short screens get smaller buttons. */
+  .home { max-width:520px; margin:0 auto; padding:clamp(6px, 2vh, 20px) 16px; text-align:center; position:relative; z-index:0; box-sizing:border-box;
+          display:flex; flex-direction:column; justify-content:center; min-height:calc(100dvh - var(--bar, 58px)) }
   main:has(> .home) { overflow-x:clip }   /* 100vw counts the scrollbar too: the globe's edge must not make the page scroll sideways */
-  .globe { position:absolute; z-index:-1; left:50%; top:50%; width:min(760px, 100vw); height:auto; aspect-ratio:1; transform:translate(-50%,-50%); pointer-events:none; background:none; border:0; border-radius:0 }
+  .globe { position:absolute; z-index:-1; left:50%; top:50%; width:min(760px, 100vw, 100dvh - var(--bar, 58px) - 8px); height:auto; aspect-ratio:1; transform:translate(-50%,-50%); pointer-events:none; background:none; border:0; border-radius:0 }
   .globe .earth { opacity:.62 } .globe .orbit { animation:orbit 26s linear infinite } @keyframes orbit { to { transform:rotate(360deg) } }
   .home .logo, .home h2, .home p { text-shadow:0 2px 8px #000c } .home p { color:var(--ink) !important }
   .route.shut { opacity:.3 } .route.shut * { cursor:not-allowed }
@@ -190,15 +191,17 @@
   details.sum summary::-webkit-details-marker { display:none } details.sum summary::after { content:" \25be" } details.sum[open] summary::after { content:" \25b4" }
   details.sum .line { display:flex; justify-content:space-between; gap:8px; padding:5px 4px; border-bottom:1px solid var(--line) }
   details.sum .line.head { font-weight:800 } details.sum .which { color:var(--muted); padding:2px 12px } details.sum .line.all { font-size:15px; font-weight:900; border:0 }
-  .home .logo { font-size:52px; font-weight:900; color:var(--accent); line-height:1.1; text-shadow:0 4px 0 #0007 }
+  .home .logo { font-size:clamp(38px, 7vh, 52px); font-weight:900; color:var(--accent); line-height:1.1; text-shadow:0 4px 0 #0007 }
   .home .logo span { display:inline-block; animation:fly 3s ease-in-out infinite alternate }
   @keyframes fly { from { transform:translate(-6px,4px) rotate(-8deg) } to { transform:translate(6px,-6px) rotate(8deg) } }
-  .home p { color:var(--muted); font-size:17px }
-  .menu { display:flex; flex-direction:column; gap:14px; margin:26px 0 }
-  .menu button { display:flex; align-items:center; justify-content:center; gap:10px; padding:16px; font-size:21px; font-weight:800;
+  .home p { color:var(--muted); font-size:17px; margin:clamp(6px, 1.6vh, 17px) 0 }
+  .menu { display:flex; flex-direction:column; gap:clamp(8px, 1.6vh, 14px); margin:clamp(10px, 2.8vh, 26px) 0 }
+  .menu button { display:flex; align-items:center; justify-content:center; gap:10px; padding:clamp(8px, 1.9vh, 16px); font-size:clamp(17px, 2.8vh, 21px); font-weight:800;
                  border-radius:14px; border:2px solid #0006; box-shadow:0 5px 0 #0007; background:var(--panel) }
   .menu button:hover { filter:brightness(1.2) } .menu button:active { transform:translateY(4px); box-shadow:0 1px 0 #0007 }
   .menu button.primary { background:var(--accent); color:#1b1300 }
+  @media (max-height:600px) { .home .logo { font-size:34px } .home p { font-size:15px }   /* very short screens */
+    .menu { gap:6px; margin:8px 0 } .menu button { padding:7px; font-size:16px } }
   dialog { width:min(560px, calc(100vw - 24px)); max-height:86vh; padding:0; border:2px solid var(--line); border-radius:14px;
            background:var(--panel); color:var(--ink) }
   dialog::backdrop { background:#000a }
@@ -1009,7 +1012,7 @@ function home() {
   main.replaceChildren(el("div", {class:"home"},
     globe(), el("div", {},
     el("div", {class:"logo"}, el("span", {"aria-hidden":"true"}, "\u2708"), " OilToFly"),
-    el("h2", {style:"margin-top:12px;font-size:18px"}, t("Welcome aboard!")),
+    el("h2", {style:"margin:clamp(4px, 1.4vh, 12px) 0 0;font-size:18px"}, t("Welcome aboard!")),
     el("p", {}, t("Collect fuel, claim flight routes and fly your tickets.")),
     el("div", {class:"menu"},
       item("Create game", "\u2795", () => go("create"), "primary"), item("Join game", "\ud83e\udd1d", () => go("join")),
@@ -1736,6 +1739,9 @@ async function refresh() {
 document.getElementById("back").onclick = () => go("home");
 document.getElementById("title").onclick = () => go("home");
 document.getElementById("gear").onclick = openSettings;
+// The top bar's height (it wraps on phones), so the welcome page can fill exactly the rest of the screen.
+const topBar = document.querySelector("header");
+new ResizeObserver(() => document.documentElement.style.setProperty("--bar", `${topBar.offsetHeight}px`)).observe(topBar);
 document.getElementById("star").onclick = openPremium;
 document.getElementById("mail").onclick = () => openMessages().catch(fail);
 dialog.addEventListener("close", () => { clearInterval(threadTimer); checkMail().catch(() => {}); });
