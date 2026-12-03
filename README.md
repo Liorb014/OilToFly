@@ -38,8 +38,8 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - Pointing at a ticket makes its two cities glow on the map; a click or tap keeps them glowing for 4 seconds.
   Only that player sees it.
 - Sounds: a soft tick when the turn passes to someone else, a cabin "ding-dong" when it is your turn.
-- Music: four tunes made by the browser (Calm skies, Night flight, Tailwind, Island hop). Pick one in Settings, or
-  let them play one after another, about a minute each.
+- Music: six tunes made by the browser (Calm skies, Night flight, Tailwind, Island hop, Jet stream, Desert wind).
+  Pick one in Settings, or let them play one after another, about a minute each.
 - Leaderboard (on the welcome page, open to everyone): each player's best score from all finished games, with wins
   and games played. Games still being played don't count, since points are secret until the end.
 - Map pieces size: `GROW` in `static/index.html` makes barrels, route lines, city dots and name signs bigger

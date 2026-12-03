@@ -180,6 +180,7 @@
   /* at least as tall as the globe, so the globe never reaches up under the top bar; the content sits in its middle */
   .home { max-width:520px; margin:36px auto; padding:0 16px; text-align:center; position:relative; z-index:0;
           display:flex; flex-direction:column; justify-content:center; min-height:min(760px, 100vw) }
+  main:has(> .home) { overflow-x:clip }   /* 100vw counts the scrollbar too: the globe's edge must not make the page scroll sideways */
   .globe { position:absolute; z-index:-1; left:50%; top:50%; width:min(760px, 100vw); height:auto; aspect-ratio:1; transform:translate(-50%,-50%); pointer-events:none; background:none; border:0; border-radius:0 }
   .globe .earth { opacity:.62 } .globe .orbit { animation:orbit 26s linear infinite } @keyframes orbit { to { transform:rotate(360deg) } }
   .home .logo, .home h2, .home p { text-shadow:0 2px 8px #000c } .home p { color:var(--ink) !important }
@@ -347,6 +348,7 @@ const HE = {
   "Continent names on the map":"שמות היבשות על המפה", "Animations":"אנימציות", "Sound":"קול", "Music":"מוזיקה",
   "Music volume":"עוצמת המוזיקה", "Music track":"מנגינה", "All, one after another":"כולן, אחת אחרי השנייה", "Calm skies":"שמיים שקטים",
   "Night flight":"טיסת לילה", "Tailwind":"רוח גבית", "Island hop":"קפיצה בין איים",
+  "Jet stream":"זרם סילון", "Desert wind":"רוח מדבר",
   "Leaderboard":"טבלת השיאים", "Best score of each player in all finished games.":"השיא של כל שחקן מכל המשחקים שהסתיימו.",
   "Player":"שחקן", "Best":"שיא", "Wins":"ניצחונות", "Games":"משחקים", "No finished games yet.":"עדיין אין משחקים שהסתיימו.",
   "Your place":"המקום שלך", "Sound effects":"צלילי המשחק", "Effects volume":"עוצמת הצלילים", "Card sounds":"צלילי קלפים",
@@ -612,6 +614,26 @@ const TRACKS = {
         note(f, at, .35, {volume:.09}); note(f * 2.01, at, .22, {volume:.035});
       }
       if (i === 4) chord.forEach(f => note(f, at, beat * 4, {volume:.045, attack:.3}));
+    }},
+  jet:{name:"Jet stream", beat:.17,   // fast and driving: a kick drum, a pulsing bass and a rippling arpeggio
+    chords:[[164.8, 196, 246.9], [130.8, 164.8, 196], [196, 246.9, 293.7], [146.8, 185, 220]],
+    play(chord, i, at, beat) {
+      if (i % 4 === 0) note(150, at, .18, {to:45, volume:.26});
+      if (i % 2 === 0) note(chord[0] / (i % 4 ? 1 : 2), at, beat * .9, {type:"triangle", volume:.25});
+      else note(5200, at, .025, {type:"square", volume:.01});
+      note(chord[[0, 1, 2, 1, 0, 2, 1, 2][i]] * 4, at, .12, {type:"triangle", volume:.055});
+      if (!i) chord.forEach(f => note(f * 2, at, beat * 8, {volume:.03, attack:.5}));
+    }},
+  desert:{name:"Desert wind", beat:.27,   // an oud-like melody in the Hijaz scale over a drone and a hand drum
+    chords:[[146.8, 185, 220], [155.6, 196, 233.1], [146.8, 185, 220], [130.8, 155.6, 196]],
+    tunes:[[440, 466.2, 440, 392, 370, 0, 392, 370], [392, 0, 370, 392, 466.2, 440, 392, 0],
+      [587.3, 523.3, 466.2, 440, 466.2, 440, 392, 370], [392, 370, 311.1, 0, 370, 311.1, 293.7, 0]],
+    play(chord, i, at, beat) {
+      if (!i) { note(73.4, at, beat * 8, {volume:.16, attack:.4}); note(110, at, beat * 8, {volume:.05, attack:.8}); }
+      if (i === 0 || i === 3) note(120, at, .28, {to:65, volume:.24});   // "dum"
+      if (i === 2 || i === 5 || i === 6) note(1400, at, .04, {type:"triangle", volume:.04});   // "tek"
+      const f = this.tunes[this.chords.indexOf(chord)][i];
+      if (f) { note(f, at, .45, {type:"triangle", volume:.085, attack:.004}); note(f * 2, at, .2, {volume:.02, attack:.004}); }
     }},
 };
 const TRACK_ORDER = Object.keys(TRACKS);
