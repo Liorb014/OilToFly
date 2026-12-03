@@ -3,7 +3,8 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --no-create-home app
-COPY server.py game.py maps.py maps.json db.py limits.py ./
+# Every Python module (tests are left out by .dockerignore), so a new module is never forgotten.
+COPY *.py maps.json ./
 COPY static ./static
 # SQLite is only used when DATABASE_URL is not set.
 RUN mkdir /data && chown app /data

@@ -700,3 +700,27 @@ def test_private_games_and_removing_players():
     assert gid not in [g["id"] for g in client.get("/me/games", headers=other).json()]
     kicked = next(p for p in client.get(f"/games/{gid}", headers=host).json()["players"] if p["player_id"] == me_id(other))
     assert kicked["status"] == "kicked"
+
+
+def test_the_docker_image_gets_every_module_the_server_imports():
+    """The online server crashed once because a new module was missing from the image."""
+    import ast
+    import fnmatch
+    from pathlib import Path
+    here = Path(__file__).parent
+    copied = [p for line in (here / "Dockerfile").read_text().splitlines() if line.startswith("COPY ")
+              for p in line.split()[1:-1]]
+    ignored = [p.strip() for p in (here / ".dockerignore").read_text().splitlines() if p.strip()]
+    in_image = {f.name for f in here.glob("*.py")
+                if any(fnmatch.fnmatch(f.name, p) for p in copied) and not any(fnmatch.fnmatch(f.name, p) for p in ignored)}
+    needed, todo = set(), ["server.py"]
+    while todo:
+        name = todo.pop()
+        if name in needed:
+            continue
+        needed.add(name)
+        for node in ast.walk(ast.parse((here / name).read_text(encoding="utf-8"))):
+            modules = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and node.module else []
+            todo += [m.split(".")[0] + ".py" for m in modules if (here / (m.split(".")[0] + ".py")).exists()]
+    assert needed <= in_image, f"missing from the Docker image: {sorted(needed - in_image)}"
+    assert "maps.json" in copied
