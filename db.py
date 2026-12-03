@@ -1,6 +1,7 @@
 """Database access: PostgreSQL when DATABASE_URL is set, otherwise a local SQLite file."""
 import atexit
 import os
+import select
 import sqlite3
 from contextlib import contextmanager
 
@@ -10,6 +11,7 @@ IS_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
 
 if IS_POSTGRES:
     import psycopg
+    from psycopg import IsolationLevel
     from psycopg.rows import dict_row
     from psycopg_pool import ConnectionPool
 
@@ -66,11 +68,29 @@ _pool = None
 def pool():
     global _pool
     if _pool is None:
+        # connect_timeout: after a database restart a new connection can hang with no answer, and psycopg would wait
+        # 130 s. The pool reconnects with 3 threads, so 3 such hangs left the game without connections for 2 minutes.
         _pool = ConnectionPool(DATABASE_URL, min_size=1, max_size=int(os.getenv("DB_POOL_SIZE", "10")),
-                               kwargs={"row_factory": dict_row}, check=ConnectionPool.check_connection,
+                               kwargs={"row_factory": dict_row, "connect_timeout": 5}, check=still_open,
                                timeout=10, open=True)
         atexit.register(_pool.close)
     return _pool
+
+
+def still_open(raw):
+    """The pool's check before it lends a connection, without a trip to the database. An idle connection has nothing
+    to read, so anything waiting on its socket means the database hung up (it restarted, say). Closing it makes the
+    pool open a new one, so the request waits a moment instead of failing."""
+    fd = raw.fileno()
+    if hasattr(select, "poll"):  # Linux: select() can't watch descriptors above 1023
+        waiting = select.poll()
+        waiting.register(fd, select.POLLIN)
+        closed = bool(waiting.poll(0))
+    else:
+        closed = bool(select.select([fd], [], [], 0)[0])
+    if closed:
+        raw.close()
+        raise psycopg.OperationalError("the database closed this connection")
 
 
 class Connection:
@@ -90,16 +110,38 @@ class Connection:
 
 
 @contextmanager
-def transaction(write=False):
-    if IS_POSTGRES:
-        with pool().connection() as raw:  # commits on success, rolls back on error
-            if not write:  # every query in one read sees the same moment
-                raw.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            yield Connection(raw)
-        return
+def _postgres(autocommit, isolation=None, read_only=None):
+    with pool().connection() as raw:  # commits on success, rolls back on error
+        # psycopg puts these in the BEGIN it sends before the first query, so a read begins in one trip:
+        # "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY". With autocommit there is no BEGIN or COMMIT at all.
+        # Connections go back to the pool as they are, so set what this use needs (only changes cost anything).
+        if raw.autocommit != autocommit:
+            raw.autocommit = autocommit
+        if raw.isolation_level != isolation:
+            raw.isolation_level = isolation
+        if raw.read_only != read_only:
+            raw.read_only = read_only
+        yield Connection(raw)
+
+
+def _sqlite():
     raw = sqlite3.connect(SQLITE_PATH, timeout=10, isolation_level=None)
     raw.row_factory = sqlite3.Row
     raw.execute("PRAGMA foreign_keys = ON")
+    return raw
+
+
+@contextmanager
+def transaction(write=False):
+    if IS_POSTGRES:
+        if write:
+            with _postgres(False) as con:
+                yield con
+        else:  # every query in one read sees the same moment
+            with _postgres(False, IsolationLevel.REPEATABLE_READ, True) as con:
+                yield con
+        return
+    raw = _sqlite()
     try:
         # IMMEDIATE locks before reading, so two requests can't take the same seat or turn.
         raw.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -111,6 +153,39 @@ def transaction(write=False):
         raise
     finally:
         raw.close()
+
+
+# One statement on its own: the database runs it as a transaction by itself, so it needs no BEGIN or COMMIT
+# (one trip instead of three). Only for a single statement: two in a row would not see the same moment.
+@contextmanager
+def _alone():
+    if IS_POSTGRES:
+        with _postgres(True) as con:
+            yield con
+        return
+    raw = _sqlite()
+    try:
+        yield Connection(raw)
+    finally:
+        raw.close()
+
+
+def one(sql, params=()):
+    """The first row of one statement on its own, or None."""
+    with _alone() as con:
+        return con.one(sql, params)
+
+
+def rows(sql, params=()):
+    """Every row of one statement on its own."""
+    with _alone() as con:
+        return con.all(sql, params)
+
+
+def run(sql, params=()):
+    """One change on its own, saved at once."""
+    with _alone() as con:
+        con.execute(sql, params)
 
 
 def init():

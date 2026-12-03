@@ -97,33 +97,47 @@ processes each and PostgreSQL 17, on a 12-CPU desktop that also ran the test, wi
 
 | Players | Requests per second | Half answered within | 99% answered within | A player's screen updated at least every (99%) | Server errors | Game servers CPU | Database CPU |
 |---|---|---|---|---|---|---|---|
-| 100 | 104 | 13 ms | 39 ms | 2.4 s | 0 | 0.8 cores | 0.3 cores |
-| 250 | 249 | 25 ms | 0.7 s | 3.5 s | 0 | 3.1 cores | 0.9 cores |
-| 500 | 269 | 1.0 s | 1.9 s | 6.4 s (once 9.2 s) | 0 | 5.1 cores | 1.2 cores |
+| 100 | 103 | 6 ms | 22 ms | 2.4 s | 0 | 0.4 cores | 0.1 cores |
+| 250 | 257 | 12 ms | 126 ms | 2.5 s | 0 | 1.7 cores | 0.5 cores |
+| 500 | 377 | 386 ms | 939 ms | 4.2 s | 0 | 4.8 cores | 1.0 cores |
+
+The same test on the same day, before the database changes described below: 104, 255 and 281 requests a second;
+half answered within 11 ms, 18 ms and 0.9 s; at 500 players screens updated only every 5.6 s; the game servers used
+0.7, 2.5 and 5.2 cores and the database 0.3, 0.8 and 1.1.
 
 What it showed:
 - **Nothing crashed.** Too many players makes the game slow, not dead: the pods stayed under 200 MB and kept
-  answering. (A few connections were closed at the moment they were reused, 5 out of 30,000 requests at 500
+  answering. (A few connections were closed at the moment they were reused, 13 out of 45,000 requests at 500
   players; browsers retry those on their own.)
-- **The game servers' CPU runs out first.** Four server processes answered at most about 270 requests a second.
-  At 500 players each screen updated every 4 seconds instead of 2, sometimes after 9. When 8 seconds pass without
-  a check, the game shows the player as gone and the others wait for them, then a bot plays for them. That is
-  what players would notice first. The database still had room.
-- **Why a request costs so much (about 12 ms of CPU):** mostly trips to the database, not the game itself. One
-  check of the game makes about 18 trips, and only 6 of them fetch anything. Every transaction also checks the
-  connection, begins, sets read-only and commits, and a check uses three transactions: the player's token, the
-  game, and the latest chat message.
-- **Rule of thumb today:** about 80 players per CPU core run smoothly, and each server process uses at most a
-  little over one core. On a real server set `WEB_CONCURRENCY` to its number of CPUs. Cloud CPUs, especially on
+- **The game servers' CPU runs out first.** Four server processes answered at most about 380 requests a second,
+  each using a little over one core. 500 players ask for about 500 a second, so at 500 each screen updated every
+  2.8 seconds instead of 2, and 1 in 100 waited 4.2 s. When 8 seconds pass without a check, the game shows the
+  player as gone and the others wait for them, then a bot plays for them; that didn't happen to anyone. The
+  database still had room.
+- **Few trips to the database.** The check every player sends every 2 seconds makes 5 trips to the database (6 when
+  it also notes that the player is still here, every few seconds), down from 18 (24). Fetching the whole game makes
+  8, down from 15. A read begins in one step ("BEGIN ... READ ONLY"); a statement on its own (the player's token,
+  "still here", the unread count, the lists of games) needs no BEGIN or COMMIT; the pool checks a connection by
+  looking at its socket instead of asking the database; and a check reads the game, its last move and its latest
+  message in one query. A request costs about a third less CPU (6.6 ms instead of 9.9 ms at 250 players). An
+  overloaded server spends about twice as much on each request (12.8 ms at 500 players), so staying out of
+  overload matters.
+- **A database restart is a blip.** Deleting the database pod during a test at 250 players: it was back after
+  2 seconds, the 4 requests running at that moment failed, and the slowest waited 3.5 s. Before, a new connection
+  could hang for up to 130 s while the database came back; once the pool's 3 reconnecting threads were stuck, the
+  game failed requests for 2 minutes (139 errors in the same test). New connections now give up after 5 s and try
+  again.
+- **Rule of thumb today:** a server process answers at most about 95 requests a second (a player sends about one
+  a second) and uses at most a little over one core. Four processes ran 250 players smoothly, so plan about 60
+  players per process. On a real server set `WEB_CONCURRENCY` to its number of CPUs. Cloud CPUs, especially on
   small shared plans, can be slower than a desktop's, so run the test against a copy of the real size before a
   big event.
 
 What would help, biggest first:
-1. Fewer database trips per request: check connections only when one breaks, begin read-only in one step, and
-   one transaction per check. That would take a check from about 18 trips to about 8.
-2. More CPU: a bigger server with a matching `WEB_CONCURRENCY`, then more app servers (they need PostgreSQL,
-   which had room to spare here).
-3. Checking a little less often while a bot is about to move (1 s instead of 0.7 s).
+1. More server processes: a bigger server with a matching `WEB_CONCURRENCY`, then more app servers (they need
+   PostgreSQL, which had room to spare here). By the rule of thumb, 500 players need about 8 processes, here for
+   example 2 pods with 4 each (not measured yet).
+2. Checking a little less often while a bot is about to move (1 s instead of 0.7 s).
 
 ## Before inviting a crowd
 - [ ] HTTPS works and port 8000 and the database are not reachable from the internet

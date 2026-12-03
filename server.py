@@ -62,8 +62,7 @@ def alive():
 
 @app.get("/readyz")
 def ready():
-    with db.transaction() as con:
-        con.one("SELECT 1")
+    db.one("SELECT 1")
     return {"ok": True}
 
 
@@ -156,9 +155,8 @@ class Picture(BaseModel):
 
 def current_player(authorization: str = Header("")):
     token = authorization.removeprefix("Bearer ").strip()
-    with db.transaction() as con:
-        row = con.one("""SELECT id, username, country, premium, color, avatar_at FROM players
-                         WHERE token_hash = ? AND bot IS NULL""", (digest(token),))
+    row = db.one("""SELECT id, username, country, premium, color, avatar_at FROM players
+                    WHERE token_hash = ? AND bot IS NULL""", (digest(token),))
     if not row:
         raise HTTPException(401, "Missing or invalid token")
     return {**dict(row), "premium": bool(row["premium"])}
@@ -183,20 +181,28 @@ def check_settings(body):
         raise HTTPException(422, "Unknown map or game length")
 
 
-def find_game(con, game_id, lock=False):
+# With the game, in the same query: when its last move was made and its latest chat or emote (what a stamp needs).
+LATEST = """, (SELECT MAX(created_at) FROM moves WHERE game_id = games.id) AS last_move,
+  (SELECT MAX(id) FROM messages WHERE game_id = games.id) AS said"""
+
+
+def find_game(con, game_id, lock=False, latest=False):
     if not 0 < game_id < 2**31:
         raise HTTPException(404, "Game not found")
     # PostgreSQL: hold the game row until the change is saved. SQLite already locks the whole write.
     suffix = " FOR UPDATE" if lock and db.IS_POSTGRES else ""
-    game = con.one("SELECT * FROM games WHERE id = ?" + suffix, (game_id,))
+    game = con.one(f"SELECT *{LATEST if latest else ''} FROM games WHERE id = ?{suffix}", (game_id,))
     if not game:
         raise HTTPException(404, "Game not found")
     return game
 
 
 def require_member(con, game_id, player_id):
-    row = con.execute("SELECT * FROM participants WHERE game_id = ? AND player_id = ?",
-                      (game_id, player_id)).fetchone()
+    return member(con.one("SELECT * FROM participants WHERE game_id = ? AND player_id = ?", (game_id, player_id)))
+
+
+def member(row):
+    """The player's seat, from the participants table or seats(); refused if they aren't (or no longer) in the game."""
     if not row:
         raise HTTPException(403, "You are not in this game")
     if row["kicked"]:
@@ -245,8 +251,9 @@ def public(person, color, active, at):
             "avatar": person["avatar_at"] if person["premium"] else None, "premium": bool(person["premium"])}
 
 
-def view(con, game_id, viewer_id):
-    row, at = find_game(con, game_id), moment()
+def view(con, game_id, viewer_id, row=None):
+    """The game as viewer_id sees it. row: the game's row if this transaction just read it."""
+    row, at = find_game(con, game_id) if row is None else row, moment()
     active = row["status"] == "active"
     item = {k: row[k] for k in ("id", "name", "map", "length", "host_id", "status", "max_players", "version", "winner_id",
                                 "code", "rematch_id")}
@@ -295,9 +302,11 @@ def record(con, game_id, version, pid, state, move):
     return description
 
 
+TOUCH = "UPDATE participants SET seen = ? WHERE game_id = ? AND player_id = ?"
+
+
 def touch(con, game_id, player_id, at=None):
-    con.execute("UPDATE participants SET seen = ? WHERE game_id = ? AND player_id = ?",
-                ((at or moment()).isoformat(), game_id, player_id))
+    con.execute(TOUCH, ((at or moment()).isoformat(), game_id, player_id))
 
 
 def autoplayed(people, at):
@@ -358,9 +367,8 @@ def register(body: NewPlayer, request: Request):
         raise HTTPException(429, "Too many new accounts from this network, try later")
     token = secrets.token_urlsafe(32)
     try:
-        with db.transaction(write=True) as con:
-            pid = con.one("INSERT INTO players (username, country, token_hash, created_at) VALUES (?,?,?,?) RETURNING id",
-                          (body.username, body.country, digest(token), now()))["id"]
+        pid = db.one("INSERT INTO players (username, country, token_hash, created_at) VALUES (?,?,?,?) RETURNING id",
+                     (body.username, body.country, digest(token), now()))["id"]
     except db.IntegrityError:
         raise HTTPException(409, "Username already taken")
     return {"player_id": pid, "username": body.username, "token": token}
@@ -369,22 +377,19 @@ def register(body: NewPlayer, request: Request):
 # ---------------- Premium: a free switch while testing; payments come later
 @app.post("/me/premium")
 def set_premium(body: Switch, me=Depends(current_player)):
-    with db.transaction(write=True) as con:
-        con.execute("UPDATE players SET premium = ? WHERE id = ?", (int(body.on), me["id"]))
+    db.run("UPDATE players SET premium = ? WHERE id = ?", (int(body.on), me["id"]))
     return whoami(current_player_by_id(me["id"]))
 
 
 def current_player_by_id(pid):
-    with db.transaction() as con:
-        row = con.one("SELECT id, username, country, premium, color, avatar_at FROM players WHERE id = ?", (pid,))
+    row = db.one("SELECT id, username, country, premium, color, avatar_at FROM players WHERE id = ?", (pid,))
     return {**dict(row), "premium": bool(row["premium"])}
 
 
 @app.post("/me/name")
 def rename(body: NewName, me=Depends(premium_player)):
     try:
-        with db.transaction(write=True) as con:
-            con.execute("UPDATE players SET username = ? WHERE id = ?", (body.username, me["id"]))
+        db.run("UPDATE players SET username = ? WHERE id = ?", (body.username, me["id"]))
     except db.IntegrityError:
         raise HTTPException(409, "Username already taken")
     return whoami(current_player_by_id(me["id"]))
@@ -394,8 +399,7 @@ def rename(body: NewName, me=Depends(premium_player)):
 def recolor(body: Color, me=Depends(premium_player)):
     if body.color is not None and body.color not in PALETTE:
         raise HTTPException(422, "Pick one of the colours shown")
-    with db.transaction(write=True) as con:
-        con.execute("UPDATE players SET color = ? WHERE id = ?", (body.color, me["id"]))
+    db.run("UPDATE players SET color = ? WHERE id = ?", (body.color, me["id"]))
     return whoami(current_player_by_id(me["id"]))
 
 
@@ -413,16 +417,13 @@ def set_avatar(body: Picture, me=Depends(premium_player)):
                 or (kind == "image/webp" and raw[8:12] != b"WEBP"):
             raise HTTPException(422, "That picture can't be used")
         stored = f"{kind},{found.group(2)}"
-    with db.transaction(write=True) as con:
-        con.execute("UPDATE players SET avatar = ?, avatar_at = ? WHERE id = ?",
-                    (stored, now() if stored else None, me["id"]))
+    db.run("UPDATE players SET avatar = ?, avatar_at = ? WHERE id = ?", (stored, now() if stored else None, me["id"]))
     return whoami(current_player_by_id(me["id"]))
 
 
 @app.get("/players/{player_id}/avatar")
 def avatar(player_id: int):
-    with db.transaction() as con:
-        row = con.one("SELECT avatar, premium FROM players WHERE id = ?", (player_id,)) if 0 < player_id < 2**31 else None
+    row = db.one("SELECT avatar, premium FROM players WHERE id = ?", (player_id,)) if 0 < player_id < 2**31 else None
     if not row or not row["avatar"] or not row["premium"]:
         raise HTTPException(404, "No picture")
     kind, data = row["avatar"].split(",", 1)
@@ -432,10 +433,9 @@ def avatar(player_id: int):
 
 @app.get("/me/games")
 def my_games(me=Depends(current_player)):
-    with db.transaction() as con:
-        rows = con.execute("""SELECT g.id, g.name, g.status, p.score, p.planes, g.winner_id FROM participants p
-            JOIN games g ON g.id = p.game_id WHERE p.player_id = ? AND p.kicked = 0
-            ORDER BY g.status = 'finished', g.id DESC LIMIT ?""", (me["id"], MY_GAMES_LIMIT)).fetchall()
+    rows = db.rows("""SELECT g.id, g.name, g.status, p.score, p.planes, g.winner_id FROM participants p
+        JOIN games g ON g.id = p.game_id WHERE p.player_id = ? AND p.kicked = 0
+        ORDER BY g.status = 'finished', g.id DESC LIMIT ?""", (me["id"], MY_GAMES_LIMIT))
     return [dict(r) for r in rows]
 
 
@@ -466,10 +466,9 @@ def create_game(body: NewGame, me=Depends(current_player)):
 
 @app.get("/games")
 def open_games(me=Depends(current_player)):
-    with db.transaction() as con:
-        rows = con.execute("""SELECT g.id, g.name, g.map, g.length, g.max_players, COUNT(p.player_id) AS players
-            FROM games g JOIN participants p ON p.game_id = g.id WHERE g.status = 'waiting' AND g.private = 0
-            GROUP BY g.id HAVING COUNT(p.player_id) < g.max_players ORDER BY g.id DESC LIMIT 100""").fetchall()
+    rows = db.rows("""SELECT g.id, g.name, g.map, g.length, g.max_players, COUNT(p.player_id) AS players
+        FROM games g JOIN participants p ON p.game_id = g.id WHERE g.status = 'waiting' AND g.private = 0
+        GROUP BY g.id HAVING COUNT(p.player_id) < g.max_players ORDER BY g.id DESC LIMIT 100""")
     return [dict(r) for r in rows]
 
 
@@ -610,31 +609,33 @@ def rematch(game_id: int, me=Depends(current_player)):
 @app.get("/games/{game_id}/stamp")
 def stamp(game_id: int, me=Depends(current_player)):
     """A tiny fingerprint that clients poll; they fetch the whole game only when it changes.
-    Polling also tells the server who is still here, and lets bots make the moves that are due."""
+    Polling also tells the server who is still here, and lets bots make the moves that are due.
+    It is the most frequent request, so it keeps its trips to the database few: one read (the game with its last move
+    and latest message, then the seats), plus one statement every TOUCH_EVERY seconds, or a write when a bot is due."""
     at = moment()
     with db.transaction() as con:
-        game = find_game(con, game_id)
-        mine = require_member(con, game_id, me["id"])
+        game = find_game(con, game_id, latest=True)
         people = seats(con, game_id)
-        last_move = con.one("SELECT MAX(created_at) AS at FROM moves WHERE game_id = ?", (game_id,))["at"]
+    mine = member(next((p for p in people if p["player_id"] == me["id"]), None))
     active = game["status"] == "active"
     stale = active and (mine["seen"] is None or seconds_since(mine["seen"], at) >= TOUCH_EVERY)
     auto = autoplayed(people, at) if active else {}
-    due = bool(auto) and bot_turn(json.loads(game["state"]), auto, last_move, at) is not None
-    if stale or due:
+    due = bool(auto) and bot_turn(json.loads(game["state"]), auto, game["last_move"], at) is not None
+    if due:
         with db.transaction(write=True) as con:
-            if due:  # the game before the seat, the order moves lock them in; the other way round two requests can
-                find_game(con, game_id, lock=True)  # wait for each other forever (Postgres then kills one: a 500)
+            # The game before the seat, the order moves lock them in; the other way round two requests can wait
+            # for each other forever (Postgres then kills one: a 500).
+            find_game(con, game_id, lock=True)
             if stale:
                 touch(con, game_id, me["id"], at)
-            if due:
-                drive(con, game_id, at)
-            game, people = find_game(con, game_id), seats(con, game_id)
-    with db.transaction() as con:
-        said = con.one("SELECT MAX(id) AS id FROM messages WHERE game_id = ?", (game_id,))["id"]
+            drive(con, game_id, at)
+            game, people = find_game(con, game_id, latest=True), seats(con, game_id)
+    elif stale:  # just "still here": one statement on its own. The read above stands, with this seat seen now.
+        db.run(TOUCH, (at.isoformat(), game_id, me["id"]))
+        mine["seen"] = at.isoformat()
     states = "".join(presence(p, active, at)[0][0] for p in people)
     return {"stamp": f"{game['version']}.{len(people)}.{game['status']}.{game['map']}.{game['length']}."
-                     f"{states}.{said}.{game['rematch_id']}"}
+                     f"{states}.{game['said']}.{game['rematch_id']}"}
 
 
 @app.post("/games/{game_id}/leave")
@@ -653,9 +654,9 @@ def leave(game_id: int, body: dict | None = Body(None), authorization: str = Hea
 @app.get("/games/{game_id}")
 def get_game(game_id: int, me=Depends(current_player)):
     with db.transaction() as con:
-        find_game(con, game_id)
+        row = find_game(con, game_id)
         require_member(con, game_id, me["id"])
-        return view(con, game_id, me["id"])
+        return view(con, game_id, me["id"], row)
 
 
 @app.post("/games/{game_id}/moves")
@@ -769,8 +770,7 @@ def conversation(other_id: int, me=Depends(current_player)):
 
 @app.get("/me/unread")
 def unread(me=Depends(current_player)):
-    with db.transaction() as con:
-        n = con.one("SELECT COUNT(*) AS n FROM messages WHERE kind = 'dm' AND to_id = ? AND seen = 0", (me["id"],))["n"]
+    n = db.one("SELECT COUNT(*) AS n FROM messages WHERE kind = 'dm' AND to_id = ? AND seen = 0", (me["id"],))["n"]
     return {"messages": n}
 
 
