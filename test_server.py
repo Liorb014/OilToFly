@@ -412,6 +412,55 @@ def test_health_stamp_and_rate_limits(monkeypatch):
     assert codes == [201, 429]
 
 
+def test_a_made_up_x_forwarded_for_does_not_change_the_address_the_limits_count(monkeypatch):
+    """Anyone can send X-Forwarded-For. Every proxy adds the address it got the request from at the end, so only the
+    proxies' entries are believed: FORWARDED_ALLOW_IPS, applied by uvicorn as in the server. On Render the header
+    arrives as "what the player wrote, player, Cloudflare, Render" (seen in December 2026)."""
+    import ipaddress
+    import re
+    from pathlib import Path
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+    here = Path(__file__).parent
+
+    def behind(setting, proxy):
+        trusted = [v.strip() for v in setting.split(",") if v]  # as gunicorn hands it to uvicorn,
+        for v in trusted:
+            if v != "*":
+                ipaddress.ip_network(v)  # after checking it: a wrong entry would stop the server on start
+        return TestClient(ProxyHeadersMiddleware(server.app, trusted), client=(proxy, 50000))
+
+    dockerfile = (here / "Dockerfile").read_text().replace("\\\n", "")
+    image = re.search(r'^ENV FORWARDED_ALLOW_IPS="([^"]*)"', dockerfile, re.M)[1]
+    kubernetes = re.search(r'FORWARDED_ALLOW_IPS, value: "([^"]*)"', (here / "k8s" / "app.yaml").read_text())[1]
+    render, caddy, k8s = behind(image, "10.214.0.9"), behind(image, "172.19.0.3"), behind(kubernetes, "10.244.0.1")
+
+    def via_render(player, wrote=None):
+        return {"X-Forwarded-For": ", ".join(([wrote] if wrote else []) + [player, "172.71.124.44", "10.26.252.59"])}
+
+    counted = []
+
+    class Counting(limits.Bucket):
+        def allow(self, key):
+            counted.append(key)
+            return super().allow(key)
+
+    monkeypatch.setattr(limits, "requests", Counting(0.001, 2))
+    codes = [render.get("/maps", headers=via_render("203.0.113.7", f"198.51.100.{i}")).status_code for i in range(3)]
+    assert codes == [200, 200, 429] and counted == ["203.0.113.7"] * 3
+    # Other players still get in, even one who writes the first player's address, and each counts as themself.
+    assert render.get("/maps", headers=via_render("203.0.113.8", "203.0.113.7")).status_code == 200
+    assert render.get("/maps", headers=via_render("2001:db8::5", "198.51.100.1")).status_code == 200
+    assert caddy.get("/maps", headers={"X-Forwarded-For": "203.0.113.9"}).status_code == 200  # Caddy writes only the player
+    assert k8s.get("/maps", headers={"X-Forwarded-For": "198.51.100.1"}).status_code == 200  # adds none: believe none
+    assert counted[3:] == ["203.0.113.8", "2001:db8::5", "203.0.113.9", "10.244.0.1"]
+
+    monkeypatch.setattr(limits, "requests", limits.Bucket(1000, 1000))
+    monkeypatch.setattr(limits, "signups", limits.Bucket(0.001, 1))
+    codes = [render.post("/players", json={"username": f"xff{i}_{RUN}"},
+                         headers=via_render("203.0.113.10", f"198.51.100.{i}")).status_code for i in range(2)]
+    assert codes == [201, 429]
+
+
 @pytest.mark.parametrize("map_id", list(maps.MAPS))
 def test_double_routes_and_plenty_of_ways_between_cities(map_id):
     m = maps.MAPS[map_id]

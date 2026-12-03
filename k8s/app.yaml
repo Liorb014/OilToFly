@@ -45,6 +45,9 @@ spec:
             - {name: DATABASE_URL, value: "postgresql://oiltofly:$(POSTGRES_PASSWORD)@db:5432/oiltofly"}
             - {name: WEB_CONCURRENCY, value: "2"}
             - {name: DB_POOL_SIZE, value: "5"}
+            # The Service passes connections on without adding X-Forwarded-For, so believe no one's (only this pod
+            # itself). A load test sets "*" here for a while: see tools/loadtest.py.
+            - {name: FORWARDED_ALLOW_IPS, value: "127.0.0.1"}
           # Starting up: wait up to a minute for the database. Ready: only gets players while the database answers.
           # Alive: restarted if it stops answering at all for 30 seconds.
           startupProbe:

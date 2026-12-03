@@ -45,12 +45,15 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 def address(request):
+    """The player's address, which the rate limits count. Behind a proxy it comes from X-Forwarded-For, read as
+    FORWARDED_ALLOW_IPS says (see the Dockerfile)."""
     return request.client.host if request.client else "unknown"
 
 
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     if request.url.path not in ("/healthz", "/readyz") and not limits.requests.allow(address(request)):
+        limits.refused("requests", address(request))
         return JSONResponse({"detail": "Too many requests, slow down"}, status_code=429, headers={"Retry-After": "2"})
     return await call_next(request)
 
@@ -355,6 +358,7 @@ def whoami(me=Depends(current_player)):
 @app.post("/players", status_code=201)
 def register(body: NewPlayer, request: Request):
     if not limits.signups.allow(address(request)):
+        limits.refused("signups", address(request))
         raise HTTPException(429, "Too many new accounts from this network, try later")
     token = secrets.token_urlsafe(32)
     try:

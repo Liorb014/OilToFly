@@ -11,5 +11,7 @@
 		Referrer-Policy no-referrer
 		-Server
 	}
+	# Caddy throws away any X-Forwarded-For the player sent and writes the address the player connected from,
+	# which the game believes (FORWARDED_ALLOW_IPS in the Dockerfile trusts Caddy's private Docker network).
 	reverse_proxy app:8000
 }
