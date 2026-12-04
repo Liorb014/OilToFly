@@ -76,6 +76,28 @@ would break the game; the email from GitHub shows which step failed. If your hos
 deploying (Render: Settings > Auto-Deploy > "After CI checks pass", where your plan offers it), a broken push
 then never goes online.
 
+## Players' addresses
+The limits on requests (20 a second) and new accounts (30 an hour) count each player by address. Behind a proxy the
+game learns that address from the `X-Forwarded-For` header. A player can write any address in it, but every proxy
+adds the address it got the request from at the end. So the game reads the header from the right, skips the proxies
+listed in `FORWARDED_ALLOW_IPS` and counts the first address that isn't one of them:
+
+| Setup | What reaches the game | `FORWARDED_ALLOW_IPS` |
+|---|---|---|
+| Render | from Render's proxy (10.x), with "what the player wrote, player, Cloudflare, Render" | the Dockerfile's: private networks and Cloudflare's addresses |
+| Docker Compose | from Caddy, on Docker's private network, with just the player: Caddy throws away what the player wrote | the Dockerfile's |
+| Kubernetes on your computer | from the Service, which adds no header | `127.0.0.1` in `k8s/app.yaml`: believe no one's |
+| Dev server (`uvicorn server:app`) | straight from the browser | uvicorn's own: `127.0.0.1` |
+
+Behind any other proxy, set `FORWARDED_ALLOW_IPS` to that proxy's addresses (comma-separated; networks such as
+`10.0.0.0/8` work too). Never `*`: anyone could then get past the limits by writing a new address on every request.
+
+Render doesn't document this header; the order above was seen on a Render service in December 2026. If Render
+changes its proxies, the server's log shows it: a line such as `The requests limit turned away 10.26.252.59` naming
+a 10.x address or one of Cloudflare's (https://www.cloudflare.com/ips/) means many players are counted as that one
+address. Add the new proxy's addresses to `FORWARDED_ALLOW_IPS` (in the Dockerfile, or in Render's Environment
+settings, which replaces the whole list).
+
 ## Bigger than one server
 Not set up yet: Kubernetes in the cloud. To see how many players a setup can take, see Capacity below.
 When one server is no longer enough, the usual next steps are a bigger server first (raise `WEB_CONCURRENCY`),
@@ -88,10 +110,19 @@ checks the game every 2 seconds (every 0.7 s while a bot is about to move), fetc
 checks for messages every 4th time and moves after a few seconds of thought. Tables have three people and a bot,
 a third of the players have Premium and chat, and one in ten waits in the list of open games. That is about
 **1 request per second per player**. Run it against Kubernetes on your computer (or the dev server), never the
-live game:
+live game.
+
+All the simulated players come from your computer, so each one writes a made-up address in `X-Forwarded-For` to
+count as a different player. Kubernetes believes no one's (see Players' addresses), so let it for the test and put
+it back afterwards (the dev server needs neither step):
 
     pip install -r requirements-dev.txt
+    kubectl --context docker-desktop -n oiltofly set env deployment/oiltofly "FORWARDED_ALLOW_IPS=*"
     python tools/loadtest.py --players 100,250,500 --minutes 2
+    kubectl --context docker-desktop -n oiltofly set env deployment/oiltofly "FORWARDED_ALLOW_IPS=127.0.0.1"
+
+The test stops with these steps if Kubernetes doesn't believe the made-up addresses, and waits until every pod has
+the change. Never do this on the real game: anyone could then get past its limits the same way.
 
 Results in December 2026 on Docker Desktop's Kubernetes as set up in `k8s/` with PostgreSQL 17, on a laptop with
 6 cores (12 threads, Intel i7-10750H) that also ran the test, with no internet or HTTPS in between. "2 × 4" means
@@ -202,6 +233,7 @@ What would help, biggest first:
 
 ## Before inviting a crowd
 - [ ] HTTPS works and port 8000 and the database are not reachable from the internet
+- [ ] The server's log doesn't show a limit turning away a proxy's address (see Players' addresses)
 - [ ] A backup was restored successfully once
 - [ ] Something alerts you when `https://YOUR-DOMAIN/readyz` stops answering (any uptime monitor)
 - [ ] Load test (`tools/loadtest.py`) run against a test copy the size of the real server
@@ -212,4 +244,8 @@ What would help, biggest first:
 - No way to ban players or filter offensive usernames.
 - Old games are never deleted.
 - Rate limits are counted per server process, so the real limit is higher with more processes.
+- The per-address limits slow a determined abuser down but can't stop one. An IPv6 player counts as their whole /64
+  (so everyone on one IPv6 network shares the limits), but someone with a bigger block can switch between /64s. The
+  game also believes whatever arrives from Cloudflare's addresses, and some Cloudflare services anyone can use (such
+  as Workers) send from them.
 - No database migration tool yet: a future change to the tables needs one.

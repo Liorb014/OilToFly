@@ -1,7 +1,11 @@
 """Per-address rate limits. Counted separately in each server process."""
+import logging
 import os
 import threading
 import time
+
+log = logging.getLogger("uvicorn.error")  # the server's own log: Render's Logs, docker compose logs, kubectl logs
+logged = {}  # which limit -> when it last said who it turned away
 
 
 class Bucket:
@@ -21,6 +25,15 @@ class Bucket:
             ok = tokens >= 1
             self.seen[key] = (tokens - 1 if ok else tokens, now)
             return ok
+
+
+def refused(limit, address):
+    """Say now and then who a limit turned away. A proxy's address here (10.x, Cloudflare's) means every player
+    counts as that one address: FORWARDED_ALLOW_IPS is missing that proxy (DEPLOY.md, "Players' addresses")."""
+    now = time.monotonic()
+    if now - logged.get(limit, -60) >= 60:
+        logged[limit] = now
+        log.warning("The %s limit turned away %s (logged at most once a minute)", limit, address)
 
 
 requests = Bucket(float(os.getenv("RATE_PER_SECOND", "20")), float(os.getenv("RATE_BURST", "80")))

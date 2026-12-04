@@ -46,6 +46,9 @@ spec:
             - {name: DATABASE_URL, value: "postgresql://oiltofly:$(POSTGRES_PASSWORD)@db:5432/oiltofly"}
             - {name: WEB_CONCURRENCY, value: "4"}
             - {name: DB_POOL_SIZE, value: "5"}
+            # The Service passes connections on without adding X-Forwarded-For, so believe no one's (only this pod
+            # itself). A load test sets "*" here for a while: see tools/loadtest.py.
+            - {name: FORWARDED_ALLOW_IPS, value: "127.0.0.1"}
             - {name: DRAIN_FILE, value: /tmp/draining}
           # Stopping (an update or a scale-down): Kubernetes stops sending new connections here right away, but
           # players' open connections still come here. For 8 seconds every reply then says "Connection: close", so

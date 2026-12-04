@@ -6,7 +6,14 @@ to move), fetches the whole game when something changed, checks for messages eve
 after a few seconds of "thinking". About a third have Premium and chat, send emotes or write to someone now and then.
 One in ten waits in the list of open games instead. When a game ends, the table plays a rematch.
 
-Each simulated player comes from its own made-up address, so the per-address limits don't stop the test.
+The game's limits count requests and sign-ups per address, and every simulated player comes from this computer. So
+each one writes its own made-up address in X-Forwarded-For, and the game under test has to believe it. The dev server
+does by itself (it believes X-Forwarded-For from 127.0.0.1). Kubernetes believes no one's (k8s/app.yaml), so let
+it for the test, then put it back:
+  kubectl --context docker-desktop -n oiltofly set env deployment/oiltofly "FORWARDED_ALLOW_IPS=*"
+  kubectl --context docker-desktop -n oiltofly set env deployment/oiltofly "FORWARDED_ALLOW_IPS=127.0.0.1"
+The test checks this and waits until every pod has it. Never on the real game: anyone could then get past its limits
+with a made-up address.
 
 Only for your own computer (Docker Desktop's Kubernetes, or the dev server): it signs up thousands of test players.
   pip install -r requirements-dev.txt
@@ -16,6 +23,7 @@ Only for your own computer (Docker Desktop's Kubernetes, or the dev server): it 
 """
 import argparse
 import asyncio
+import json
 import multiprocessing as mp
 import os
 import random
@@ -355,7 +363,8 @@ async def work(job):
 
 
 def address(name):
-    """A made-up address per player, so the server's per-address limits treat them as different people."""
+    """A made-up address per player, so the server's per-address limits treat them as different people (only where
+    the server believes it: see the top of this file)."""
     n = zlib.crc32(name.encode())
     return f"10.{n >> 16 & 255}.{n >> 8 & 255}.{n & 255}"
 
@@ -365,7 +374,28 @@ def worker(job, out):
     out.put(asyncio.run(work(job)))
 
 
-# ---------------- the pods' CPU and memory, read from their cgroups (Docker Desktop's Kubernetes only)
+# ---------------- Docker Desktop's Kubernetes: whether it believes the made-up addresses, and the pods' CPU and memory
+
+def believes_made_up_addresses(url):
+    """False if url is the game in Docker Desktop's Kubernetes and it believes no X-Forwarded-For: then every
+    simulated player counts as one address and the limits turn most of them away. Waits until every pod has it."""
+    try:
+        out = subprocess.run(KUBE + ["get", "deployment/oiltofly", "service/oiltofly", "-o", "json"],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return True  # no Kubernetes here: the dev server, which believes this computer
+    if out.returncode:
+        return True
+    found = {item["kind"]: item for item in json.loads(out.stdout)["items"]}
+    if urlparse(url).port not in [p["port"] for p in found["Service"]["spec"]["ports"]]:
+        return True
+    env = found["Deployment"]["spec"]["template"]["spec"]["containers"][0].get("env", [])
+    setting = next((e.get("value") for e in env if e["name"] == "FORWARDED_ALLOW_IPS"), "*")  # unset: older k8s files
+    if setting != "*":
+        return False
+    subprocess.run(KUBE + ["rollout", "status", "deployment/oiltofly", "--timeout=150s"], timeout=170)
+    return True
+
 
 def pod_usage():
     """{pod: (cpu seconds used so far, memory bytes now)}, or {} if Kubernetes can't be reached."""
@@ -472,6 +502,7 @@ def stage(args, size, run_id):
     db_cpu = sum(v for k, v in cpu.items() if k.startswith("db-"))
     return {"players": size, "rate": rate, "p50": pct(every, 50), "p99": pct(every, 99), "gap99": pct(gaps, 99),
             "errors": failed, "requests": len(every), "gone": counts["players shown as gone"],
+            "refused": sum(n for kind, n in errors.items() if kind.startswith("429 ")),
             "app_cpu": app if cpu else None, "db_cpu": db_cpu if cpu else None}
 
 
@@ -496,6 +527,13 @@ def main():
         httpx.get(f"{args.url}/readyz", timeout=10).raise_for_status()
     except httpx.HTTPError as error:
         sys.exit(f"The game at {args.url} isn't answering ({error}). Start it first.")
+    if not believes_made_up_addresses(args.url):
+        kube = " ".join(KUBE)
+        sys.exit("Kubernetes counts all the simulated players as one address (k8s/app.yaml believes no X-Forwarded-For),\n"
+                 "so its limits would turn most of them away. Let it believe the test's made-up addresses:\n"
+                 f'  {kube} set env deployment/oiltofly "FORWARDED_ALLOW_IPS=*"\n'
+                 "then run this again. Afterwards put it back:\n"
+                 f'  {kube} set env deployment/oiltofly "FORWARDED_ALLOW_IPS=127.0.0.1"')
 
     run_id = secrets.token_hex(2)
     report = []
@@ -513,6 +551,9 @@ def main():
     for r in report:
         print(f"| {r['players']} | {r['rate']:.0f} | {ms(r['p50'])} | {ms(r['p99'])} | {ms(r['gap99'])} "
               f"| {r['errors']} | {r['gone']} | {cores(r['app_cpu'])} | {cores(r['db_cpu'])} |")
+    if any(r["refused"] for r in report):
+        print("\n429 means the game's limits turned simulated players away: it counted several of them as one address. "
+              "The game under test has to believe their made-up addresses: see the top of tools/loadtest.py.")
 
 
 if __name__ == "__main__":

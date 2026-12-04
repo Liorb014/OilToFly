@@ -1,6 +1,7 @@
 """OilToFly game server: accounts, lobby, saved games, bots, chat and Premium. Rules live in game.py."""
 import base64
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -76,12 +77,25 @@ app.add_middleware(CloseWhenStopping)
 
 
 def address(request):
-    return request.client.host if request.client else "unknown"
+    """The player's address, which the rate limits count. Behind a proxy it comes from X-Forwarded-For, read as
+    FORWARDED_ALLOW_IPS says (see the Dockerfile). An IPv6 player counts as their whole /64, such as
+    2001:db8:1:2::/64: they usually get one and can switch addresses inside it freely."""
+    host = request.client.host if request.client else "unknown"
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host  # not an address, such as the tests' "testclient"
+    if ip.version == 4:
+        return host
+    if ip.ipv4_mapped:  # ::ffff:1.2.3.4 is the IPv4 player 1.2.3.4
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.IPv6Network((int(ip), 64), strict=False))
 
 
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     if request.url.path not in ("/healthz", "/readyz") and not limits.requests.allow(address(request)):
+        limits.refused("requests", address(request))
         return JSONResponse({"detail": "Too many requests, slow down"}, status_code=429, headers={"Retry-After": "2"})
     return await call_next(request)
 
@@ -395,6 +409,7 @@ def whoami(me=Depends(current_player)):
 @app.post("/players", status_code=201)
 def register(body: NewPlayer, request: Request):
     if not limits.signups.allow(address(request)):
+        limits.refused("signups", address(request))
         raise HTTPException(429, "Too many new accounts from this network, try later")
     token = secrets.token_urlsafe(32)
     try:
