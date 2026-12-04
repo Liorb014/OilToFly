@@ -742,3 +742,21 @@ def test_starting_adds_only_what_the_database_is_missing(monkeypatch, tmp_path):
     monkeypatch.setattr(db.Connection, "execute", lambda self, sql, params=(): sent.append(sql) or execute(self, sql, params))
     db.init()
     assert sent and not [sql for sql in sent if sql.startswith(("ALTER", "CREATE INDEX", "CREATE UNIQUE INDEX"))]
+
+
+def test_replies_close_the_connection_once_the_pod_is_stopping(monkeypatch, tmp_path):
+    """k8s/app.yaml's preStop hook makes DRAIN_FILE a few seconds before the pod stops; from then on each player's
+    next request should go to another pod instead of failing when this one closes its connections."""
+    from fastapi import FastAPI
+    assert server.CloseWhenStopping in [m.cls for m in server.app.user_middleware]
+    flag = tmp_path / "draining"
+    monkeypatch.setattr(server, "DRAIN_FILE", str(flag))
+    inner = FastAPI()
+    inner.get("/ping")(lambda: {"ok": True})
+    stopping = server.CloseWhenStopping(inner)
+    web = TestClient(stopping)
+    assert web.get("/ping").headers.get("connection") != "close"
+    flag.touch()
+    stopping.checked = 0  # skip the once-a-second wait
+    reply = web.get("/ping")
+    assert reply.json() == {"ok": True} and reply.headers["connection"] == "close"

@@ -2,8 +2,10 @@
 import base64
 import hashlib
 import json
+import os
 import re
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -39,9 +41,38 @@ CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 AVATAR_BYTES = 60_000
 AVATAR_TYPES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG", "image/webp": b"RIFF"}
 
+# Made by k8s/app.yaml's preStop hook a few seconds before Kubernetes stops this copy. Unset: never stopping early.
+DRAIN_FILE = os.getenv("DRAIN_FILE", "")
+
+
+class CloseWhenStopping:
+    """Once DRAIN_FILE exists, every reply says "Connection: close", so each player's next request opens a new
+    connection, which Kubernetes sends to a copy that stays. Otherwise this copy closes their kept-alive connections
+    when it stops, and a request sent at that moment fails with no reply."""
+
+    def __init__(self, app):
+        self.app, self.stopping, self.checked = app, False, 0.0
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not self.is_stopping():
+            return await self.app(scope, receive, send)
+
+        async def send_closing(message):
+            if message["type"] == "http.response.start":
+                message = {**message, "headers": [*message.get("headers", ()), (b"connection", b"close")]}
+            await send(message)
+        await self.app(scope, receive, send_closing)
+
+    def is_stopping(self):
+        if DRAIN_FILE and not self.stopping and time.monotonic() - self.checked >= 1:  # look at most once a second
+            self.checked, self.stopping = time.monotonic(), os.path.exists(DRAIN_FILE)
+        return self.stopping
+
+
 db.init()
 app = FastAPI(title="OilToFly game server")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(CloseWhenStopping)
 
 
 def address(request):

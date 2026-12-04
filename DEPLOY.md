@@ -44,7 +44,8 @@ the online server.
 
    A new version replaces the pods one at a time, and only after it answers `/readyz`. If it crashes on start,
    the script prints the crash, puts the previous version back and stops with an error; the old pods keep
-   serving the whole time.
+   serving the whole time. A pod being replaced first spends 8 seconds sending its players' connections to
+   the other pods (`preStop` in `k8s/app.yaml`), so an update doesn't cut off anyone's requests.
 3. Watch the pods:
 
        powershell -ExecutionPolicy Bypass -File k8s\watch.ps1
