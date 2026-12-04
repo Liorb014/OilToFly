@@ -724,3 +724,21 @@ def test_the_docker_image_gets_every_module_the_server_imports():
             todo += [m.split(".")[0] + ".py" for m in modules if (here / (m.split(".")[0] + ".py")).exists()]
     assert needed <= in_image, f"missing from the Docker image: {sorted(needed - in_image)}"
     assert "maps.json" in copied
+
+
+def test_starting_adds_only_what_the_database_is_missing(monkeypatch, tmp_path):
+    """On PostgreSQL, ADD COLUMN and CREATE INDEX lock the table even when there is nothing to add. A copy starting
+    during a rolling update once made a player's request fail that way, so they are only sent when needed."""
+    monkeypatch.setattr(db, "SQLITE_PATH", str(tmp_path / "new.db"))
+    db.init()
+    with db.transaction() as con:
+        for table, column, _ in db.COLUMNS:
+            assert column in {row["name"] for row in con.all(f"PRAGMA table_info({table})")}
+        indexes = {row["name"] for row in con.all("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert {"players_name", "games_code", "messages_to"} <= indexes
+    assert len(db.INDEXES) == len({s.split(" ON ")[0].split()[-1] for s in db.INDEXES} & indexes)
+
+    sent, execute = [], db.Connection.execute
+    monkeypatch.setattr(db.Connection, "execute", lambda self, sql, params=(): sent.append(sql) or execute(self, sql, params))
+    db.init()
+    assert sent and not [sql for sql in sent if sql.startswith(("ALTER", "CREATE INDEX", "CREATE UNIQUE INDEX"))]
