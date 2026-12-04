@@ -19,22 +19,19 @@ if IS_POSTGRES:
 else:
     IntegrityError = sqlite3.IntegrityError
 
-SCHEMA = [
+TABLES = [
     """CREATE TABLE IF NOT EXISTS players (
   id {id}, username TEXT NOT NULL, country TEXT, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL)""",
-    "CREATE UNIQUE INDEX IF NOT EXISTS players_name ON players (lower(username))",
     """CREATE TABLE IF NOT EXISTS games (
   id {id}, name TEXT NOT NULL, host_id INTEGER NOT NULL REFERENCES players(id),
   status TEXT NOT NULL DEFAULT 'waiting', max_players INTEGER NOT NULL CHECK (max_players BETWEEN 2 AND 5),
   map TEXT NOT NULL, length TEXT NOT NULL, state TEXT, version INTEGER NOT NULL DEFAULT 0,
   winner_id INTEGER REFERENCES players(id), created_at TEXT NOT NULL)""",
-    "CREATE INDEX IF NOT EXISTS games_status ON games (status, id)",
     """CREATE TABLE IF NOT EXISTS participants (
   game_id INTEGER NOT NULL REFERENCES games(id), player_id INTEGER NOT NULL REFERENCES players(id),
   seat INTEGER NOT NULL, score INTEGER NOT NULL DEFAULT 0, planes INTEGER NOT NULL DEFAULT 0,
   routes TEXT NOT NULL DEFAULT '[]', cards TEXT NOT NULL DEFAULT '[]', tickets TEXT NOT NULL DEFAULT '[]',
   PRIMARY KEY (game_id, player_id), UNIQUE (game_id, seat))""",
-    "CREATE INDEX IF NOT EXISTS participants_player ON participants (player_id)",
     """CREATE TABLE IF NOT EXISTS moves (
   game_id INTEGER NOT NULL REFERENCES games(id), move_number INTEGER NOT NULL,
   player_id INTEGER NOT NULL REFERENCES players(id), description TEXT NOT NULL,
@@ -44,8 +41,6 @@ SCHEMA = [
   id {id}, game_id INTEGER REFERENCES games(id), from_id INTEGER NOT NULL REFERENCES players(id),
   to_id INTEGER REFERENCES players(id), kind TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL,
   seen INTEGER NOT NULL DEFAULT 0)""",
-    "CREATE INDEX IF NOT EXISTS messages_game ON messages (game_id, id)",
-    "CREATE INDEX IF NOT EXISTS messages_to ON messages (to_id, from_id, id)",
 ]
 
 # Columns added after the first version; existing databases get them on start.
@@ -60,6 +55,16 @@ COLUMNS = [
     ("games", "private", "INTEGER NOT NULL DEFAULT 0"),
     ("games", "code", "TEXT"),
     ("games", "rematch_id", "INTEGER"),
+]
+
+# Made after COLUMNS, as an index may use an added column.
+INDEXES = [
+    "CREATE UNIQUE INDEX IF NOT EXISTS players_name ON players (lower(username))",
+    "CREATE INDEX IF NOT EXISTS games_status ON games (status, id)",
+    "CREATE INDEX IF NOT EXISTS games_code ON games (code)",
+    "CREATE INDEX IF NOT EXISTS participants_player ON participants (player_id)",
+    "CREATE INDEX IF NOT EXISTS messages_game ON messages (game_id, id)",
+    "CREATE INDEX IF NOT EXISTS messages_to ON messages (to_id, from_id, id)",
 ]
 
 _pool = None
@@ -189,6 +194,12 @@ def run(sql, params=()):
 
 
 def init():
+    """Makes the tables, columns and indexes that are missing, and only those.
+
+    PostgreSQL locks a table for ADD COLUMN IF NOT EXISTS (no reads or writes) and CREATE INDEX IF NOT EXISTS
+    (no writes) even when the column or index is already there, until the transaction ends. A copy starting
+    during a rolling update would then hold up, or deadlock with, the players the old copies are serving.
+    CREATE TABLE IF NOT EXISTS takes no lock on a table that exists."""
     if not IS_POSTGRES:
         raw = sqlite3.connect(SQLITE_PATH)
         raw.execute("PRAGMA journal_mode = WAL")
@@ -197,11 +208,20 @@ def init():
     with transaction(write=True) as con:
         if IS_POSTGRES:  # several server copies may start at the same moment
             con.execute("SELECT pg_advisory_xact_lock(724001)")
-        for statement in SCHEMA:
+        for statement in TABLES:
             con.execute(statement.format(id=id_type))
+        if IS_POSTGRES:
+            columns = {(row["table_name"], row["column_name"]) for row in con.all(
+                "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema()")}
+            indexes = {row["indexname"] for row in con.all(
+                "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")}
+        else:
+            columns = {(table, row["name"]) for table in {t for t, _, _ in COLUMNS}
+                       for row in con.all(f"PRAGMA table_info({table})")}
+            indexes = {row["name"] for row in con.all("SELECT name FROM sqlite_master WHERE type = 'index'")}
         for table, column, kind in COLUMNS:
-            if IS_POSTGRES:
-                con.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {kind}")
-            elif column not in {row["name"] for row in con.all(f"PRAGMA table_info({table})")}:
+            if (table, column) not in columns:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
-        con.execute("CREATE INDEX IF NOT EXISTS games_code ON games (code)")
+        for statement in INDEXES:
+            if statement.split(" ON ")[0].split()[-1] not in indexes:  # the index's name
+                con.execute(statement)

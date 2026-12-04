@@ -45,6 +45,13 @@ spec:
             - {name: DATABASE_URL, value: "postgresql://oiltofly:$(POSTGRES_PASSWORD)@db:5432/oiltofly"}
             - {name: WEB_CONCURRENCY, value: "2"}
             - {name: DB_POOL_SIZE, value: "5"}
+            - {name: DRAIN_FILE, value: /tmp/draining}
+          # Stopping (an update or a scale-down): Kubernetes stops sending new connections here right away, but
+          # players' open connections still come here. For 8 seconds every reply then says "Connection: close", so
+          # each player's next request goes to another pod; only then does the server get the signal to stop.
+          lifecycle:
+            preStop:
+              exec: {command: ["sh", "-c", "touch /tmp/draining && sleep 8"]}
           # Starting up: wait up to a minute for the database. Ready: only gets players while the database answers.
           # Alive: restarted if it stops answering at all for 30 seconds.
           startupProbe:
