@@ -33,8 +33,8 @@ Restore (this replaces the current data):
     docker compose start app
 
 ## Kubernetes on your computer (Docker Desktop)
-The `k8s` folder runs OilToFly on the Kubernetes built into Docker Desktop: two copies of the game (pods) and
-PostgreSQL, the game at http://localhost:8080. It's for trying things out on your own computer; players still use
+The `k8s` folder runs OilToFly on the Kubernetes built into Docker Desktop: two copies of the game (pods) with 4
+server processes each, and PostgreSQL, the game at http://localhost:8080. It's for trying things out on your own computer; players still use
 the online server.
 
 1. Docker Desktop: Settings > Kubernetes > Enable Kubernetes > Apply (one time; it downloads for a few minutes).
@@ -93,52 +93,112 @@ live game:
     pip install -r requirements-dev.txt
     python tools/loadtest.py --players 100,250,500 --minutes 2
 
-Results in December 2026 on Docker Desktop's Kubernetes as set up in `k8s/`: 2 game pods with 2 server
-processes each and PostgreSQL 17, on a 12-CPU desktop that also ran the test, with no internet or HTTPS in between:
+Results in December 2026 on Docker Desktop's Kubernetes as set up in `k8s/` with PostgreSQL 17, on a laptop with
+6 cores (12 threads, Intel i7-10750H) that also ran the test, with no internet or HTTPS in between. "2 × 4" means
+2 game pods with 4 server processes each (`WEB_CONCURRENCY=4`), which is what `k8s/` runs now. With today's code,
+which keeps a player's connection open for 75 seconds between requests:
 
-| Players | Requests per second | Half answered within | 99% answered within | A player's screen updated at least every (99%) | Server errors | Game servers CPU | Database CPU |
-|---|---|---|---|---|---|---|---|
-| 100 | 103 | 6 ms | 22 ms | 2.4 s | 0 | 0.4 cores | 0.1 cores |
-| 250 | 257 | 12 ms | 126 ms | 2.5 s | 0 | 1.7 cores | 0.5 cores |
-| 500 | 377 | 386 ms | 939 ms | 4.2 s | 0 | 4.8 cores | 1.0 cores |
+| Setup | Players | Requests per second | Half answered within | 99% answered within | A player's screen updated at least every (99%) | Server errors | Game servers CPU | Database CPU |
+|---|---|---|---|---|---|---|---|---|
+| **2 × 4** | 250 | 259 | 11 ms | 61 ms | 2.4 s | 0 | 1.5 cores | 0.5 cores |
+| **2 × 4** | 500 | 496-504 | 23-44 ms | 285-378 ms | 2.9 s | 0 | 4.2-4.7 cores | 1.2-1.4 cores |
+| 2 × 4 with `--reuse-port` | 500 | 492-504 | 22-24 ms | 466-894 ms | 3.0-4.1 s | 0 | 4.2-4.3 cores | 1.3 cores |
 
-The same test on the same day, before the database changes described below: 104, 255 and 281 requests a second;
-half answered within 11 ms, 18 ms and 0.9 s; at 500 players screens updated only every 5.6 s; the game servers used
-0.7, 2.5 and 5.2 cores and the database 0.3, 0.8 and 1.1.
+Earlier the same day, when Gunicorn closed a connection after 2 seconds without a request:
+
+| Setup | Players | Requests per second | Half answered within | 99% answered within | A player's screen updated at least every (99%) | Server errors | Game servers CPU | Database CPU |
+|---|---|---|---|---|---|---|---|---|
+| 2 × 2 | 100 | 103 | 6 ms | 22 ms | 2.4 s | 0 | 0.4 cores | 0.1 cores |
+| 2 × 2 | 250 | 257 | 12 ms | 126 ms | 2.5 s | 0 | 1.7 cores | 0.5 cores |
+| 2 × 2 | 500 | 377 | 386 ms | 939 ms | 4.2 s | 0 | 4.8 cores | 1.0 cores |
+| 2 × 4 | 250 | 258 | 10-13 ms | 53-83 ms | 2.4 s | 0 | 1.5-1.8 cores | 0.5 cores |
+| 2 × 4 | 500 | 507-512 | 22-23 ms | 158-256 ms | 2.5-2.7 s | 0 | 4.0-4.1 cores | 1.1-1.2 cores |
+| 2 × 4, laptop hot | 500 | 394-456 | 57-208 ms | 1.1-1.7 s | 4.1-5.8 s | 0 | 4.7-4.9 cores | 1.4-1.5 cores |
+| 2 × 4 with `--reuse-port` | 500 | 488-500 | 20-24 ms | 735-812 ms | 3.3-3.7 s | 0 | 4.0-4.2 cores | 1.2 cores |
+| 3 × 4 | 500 | 490 | 37 ms | 455 ms | 3.0 s | 0 | 4.6 cores | 1.4 cores |
+| 1 × 8 | 500 | 468 | 54 ms | 703 ms | 3.5 s | 0 | 4.6 cores | 1.4 cores |
+
+The same test on the same day, before the database changes described below, on 2 × 2: 104, 255 and 281 requests
+a second; half answered within 11 ms, 18 ms and 0.9 s; at 500 players screens updated only every 5.6 s; the game
+servers used 0.7, 2.5 and 5.2 cores and the database 0.3, 0.8 and 1.1.
+
+**The laptop itself limits these numbers, so compare only runs made right after each other.** At 500 players it was
+88-95% busy: the game (4-5 cores), PostgreSQL (1.2-1.5), the load test (1.2), Docker's proxy in front of the pods
+(0.3-1) and Windows' own background work (about 1.6 cores that day). When both threads of a core are busy, each
+does about half the work, and the laptop slows down as it heats up. After half an hour of load a request cost
+10 ms of game-server CPU instead of 8 (6-7 ms at 250 players), and the same 2 × 4 setup fell from half within
+22 ms to 73 ms. The "laptop hot" row is 2 × 4 in that state. 3 × 4 and 1 × 8 ran while it was warm (the
+2 × 4 run right after 1 × 8 did worse than 1 × 8), so they are not clearly better or worse than 2 × 4. Today's
+code ran after more than an hour of load, so its 500-player rows are a little slower than the earlier best ones.
 
 What it showed:
-- **Nothing crashed.** Too many players makes the game slow, not dead: the pods stayed under 200 MB and kept
-  answering. (A few connections were closed at the moment they were reused, 13 out of 45,000 requests at 500
-  players; browsers retry those on their own.)
-- **The game servers' CPU runs out first.** Four server processes answered at most about 380 requests a second,
-  each using a little over one core. 500 players ask for about 500 a second, so at 500 each screen updated every
-  2.8 seconds instead of 2, and 1 in 100 waited 4.2 s. When 8 seconds pass without a check, the game shows the
-  player as gone and the others wait for them, then a bot plays for them; that didn't happen to anyone. The
-  database still had room.
+- **Nothing crashed.** Too many players makes the game slow, not dead: pods with 4 processes stayed around 300 MB
+  and kept answering. When Gunicorn closed connections after 2 seconds, 4 to 76 out of about 45,000 requests at
+  500 players met a connection closed just as it was reused (browsers retry those on their own). Now that
+  connections stay open, there were none. One pod with 8 processes needed about 530 MB: with the earlier
+  512 MB limit Kubernetes killed it twice in the middle of a test, so the limit is now 768 MB.
+- **8 server processes run 500 players smoothly, if each has a CPU.** Four processes were full at 500 players
+  (a little over one core each, about 95 requests a second each), so each screen updated every 2.8 seconds
+  instead of 2 and 1 in 100 waited 4.2 s. Eight processes answered all of the 500 requests a second, half
+  within 22-44 ms, and screens updated within 2.5-2.9 s. More than 8 didn't help here, because the laptop had no
+  cores left to run them. When 8 seconds pass without a check, the game shows the player as gone and the others
+  wait for them, then a bot plays for them; that didn't happen to anyone in any of these runs.
+- **Gunicorn shares the work unevenly, and that's fine.** All processes wait on the same socket and whichever is
+  quickest takes the next connection, so at 500 players one process did 0.8-1.0 core while another did 0.1-0.2.
+  Gunicorn's `--reuse-port` gives each process its own socket and spreads connections evenly, but the slowest
+  answers got slower in every pair of runs, with connections kept open or not. A new connection then goes to its
+  own process even when that one is busy and another is free. So it's left off.
+- **The database pool is big enough.** Each process keeps up to `DB_POOL_SIZE` = 5 connections. At 500 players at
+  most 10 of a pod's 20 were in use at once (2-3 on average). They all filled up only when the laptop was
+  overloaded and requests stalled while holding them.
 - **Few trips to the database.** The check every player sends every 2 seconds makes 5 trips to the database (6 when
   it also notes that the player is still here, every few seconds), down from 18 (24). Fetching the whole game makes
   8, down from 15. A read begins in one step ("BEGIN ... READ ONLY"); a statement on its own (the player's token,
   "still here", the unread count, the lists of games) needs no BEGIN or COMMIT; the pool checks a connection by
   looking at its socket instead of asking the database; and a check reads the game, its last move and its latest
   message in one query. A request costs about a third less CPU (6.6 ms instead of 9.9 ms at 250 players). An
-  overloaded server spends about twice as much on each request (12.8 ms at 500 players), so staying out of
-  overload matters.
+  overloaded server spends about twice as much on each request (12.8 ms at 500 players on 2 × 2, mostly because
+  the laptop's cores were full, see above), so staying out of overload matters.
 - **A database restart is a blip.** Deleting the database pod during a test at 250 players: it was back after
   2 seconds, the 4 requests running at that moment failed, and the slowest waited 3.5 s. Before, a new connection
   could hang for up to 130 s while the database came back; once the pool's 3 reconnecting threads were stuck, the
   game failed requests for 2 minutes (139 errors in the same test). New connections now give up after 5 s and try
   again.
-- **Rule of thumb today:** a server process answers at most about 95 requests a second (a player sends about one
-  a second) and uses at most a little over one core. Four processes ran 250 players smoothly, so plan about 60
-  players per process. On a real server set `WEB_CONCURRENCY` to its number of CPUs. Cloud CPUs, especially on
-  small shared plans, can be slower than a desktop's, so run the test against a copy of the real size before a
-  big event.
+- **Rule of thumb today:** a player sends about one request a second. A request costs about 6-7 ms of game-server
+  CPU and 2 ms of database CPU on a CPU with room to spare. A server process uses at most about one core and
+  answers quickly while it uses less than about half of it. So plan **60 players per server process, and one CPU
+  for each process**: set `WEB_CONCURRENCY` to the number of CPUs, because more processes than CPUs only take
+  turns on them. 500 players need 8 processes on 8 CPUs, plus about 1.5 CPUs for PostgreSQL. Cloud CPUs,
+  especially on small shared plans, can be slower than a laptop's, so run the test against a copy of the real
+  size before a big event.
+
+### On Render
+Render runs the Dockerfile, which starts `WEB_CONCURRENCY` server processes (2 if it isn't set). Set it under
+Environment to the plan's number of CPUs:
+
+| Players at once | Render plan (web service) | `WEB_CONCURRENCY` |
+|---|---|---|
+| about 30 | Starter: 0.5 CPU, 512 MB | 1 |
+| about 60 | Standard: 1 CPU, 2 GB | 1 |
+| about 120 | Pro: 2 CPU, 4 GB | 2 |
+| about 250 | Pro Plus: 4 CPU, 8 GB | 4 |
+| about 500 | 2 instances of Pro Plus (Scaling: 2 instances), or one Pro Ultra: 8 CPU, 32 GB | 4 (8 on Pro Ultra) |
+
+For 500 players, two Pro Plus instances are the setup measured above (2 × 4), cost less than one Pro Ultra
+($350 instead of $450 a month on Render's pricing page in December 2026), and keep the game up while one of them
+restarts. Render shares players between instances by itself. Either way:
+- Use PostgreSQL (`DATABASE_URL`, for example Render Postgres), not SQLite. Render can't run more than one
+  instance of a service with a disk, and the database used 1.2-1.5 cores at 500 players, so give it 2 CPUs.
+- Set `DB_POOL_SIZE` to 5. Every process keeps up to that many connections: 8 processes use up to 40, and while
+  Render deploys a new version the old and new ones run side by side (80). With the default of 10 that would be
+  160, more than the 100 connections Render's smaller databases allow (2 CPUs or less, up to 4 GB).
+- Memory is no concern: a process takes 60-80 MB.
 
 What would help, biggest first:
-1. More server processes: a bigger server with a matching `WEB_CONCURRENCY`, then more app servers (they need
-   PostgreSQL, which had room to spare here). By the rule of thumb, 500 players need about 8 processes, here for
-   example 2 pods with 4 each (not measured yet).
-2. Checking a little less often while a bot is about to move (1 s instead of 0.7 s).
+1. For more than 500 players, more CPUs at 60 players each: more Pro Plus instances, all on one PostgreSQL.
+2. Then PostgreSQL: it needs about one CPU per 400 players (2-3 ms a request), so a 2-CPU database fills up at
+   around 700 players.
+3. Checking a little less often while a bot is about to move (1 s instead of 0.7 s).
 
 ## Before inviting a crowd
 - [ ] HTTPS works and port 8000 and the database are not reachable from the internet
