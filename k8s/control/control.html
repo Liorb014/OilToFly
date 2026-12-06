@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OilToFly control">
+<title>OilToFly control</title>
+<style>
+:root {
+  --bg: #f3f4f6; --card: #ffffff; --text: #1c2128; --muted: #5f6b77; --line: #d9dee4;
+  --good: #1a7f37; --good-bg: #e7f5eb; --bad: #c62828; --bad-bg: #fdecec; --warn: #8a5a00; --warn-bg: #fff3d4;
+  --info: #1f63d6; --accent: #1f63d6; --accent-hover: #1a54b6; --on-accent: #ffffff;
+  --btn: #eceff3; --btn-hover: #e0e5ea; --code: #f6f8fa;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --card: #161b22; --text: #e6edf3; --muted: #8b949e; --line: #2a313c;
+    --good: #3fb950; --good-bg: #11261a; --bad: #ff6b61; --bad-bg: #2f1517; --warn: #e3b341; --warn-bg: #2b2210;
+    --info: #58a6ff; --accent: #2f81f7; --accent-hover: #4b93f8; --on-accent: #ffffff;
+    --btn: #21262d; --btn-hover: #2d333b; --code: #0a0d12;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+h1, h2, h3 { margin: 0; line-height: 1.25; }
+h1 { font-size: 17px; white-space: nowrap; }
+h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 650; margin-bottom: 10px; }
+h3 { font-size: 16px; }
+p { margin: 6px 0 0; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.mono, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
+.good-text { color: var(--good); } .bad-text { color: var(--bad); } .warn-text { color: var(--warn); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 max(12px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: calc(10px + env(safe-area-inset-top)) 0 8px; border-bottom: 1px solid var(--line); }
+.top-row { display: flex; align-items: center; gap: 8px; }
+.grow { flex: 1; }
+#checked { margin-top: 2px; }
+#checked.late { color: var(--warn); font-weight: 600; }
+.pill { padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 650; background: var(--btn); color: var(--muted); white-space: nowrap; }
+.pill.good { background: var(--good-bg); color: var(--good); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.icon { width: 40px; height: 40px; flex: none; border-radius: 10px; border: 1px solid var(--line); background: var(--btn); color: var(--text); display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+.icon:hover { background: var(--btn-hover); }
+.icon svg { width: 20px; height: 20px; }
+.icon.spin svg { animation: spin .8s linear infinite; }
+#sound[aria-pressed="true"] .slash { display: none; }
+
+.layout { display: grid; gap: 0 16px; }
+@media (min-width: 900px) { .layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 12px; }
+.banner { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-weight: 600; display: flex; gap: 10px; align-items: center; }
+.banner.bad { background: var(--bad-bg); color: var(--bad); }
+.banner.info { background: var(--card); border: 1px solid var(--line); }
+.spinner { width: 16px; height: 16px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--muted); display: inline-block; }
+.dot.good { background: var(--good); } .dot.bad { background: var(--bad); } .dot.warn { background: var(--warn); } .dot.info { background: var(--info); }
+.line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.auto-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.auto-card.on { border-color: var(--good); }
+.switch { position: relative; width: 56px; height: 32px; flex: none; border-radius: 999px; border: 0; background: var(--line); cursor: pointer; padding: 0; transition: background .15s; }
+.switch span { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+.switch[aria-checked="true"] { background: var(--good); }
+.switch[aria-checked="true"] span { transform: translateX(24px); }
+
+.calm { display: flex; gap: 12px; align-items: center; }
+.calm .dot { width: 14px; height: 14px; }
+.problem { border-left: 5px solid var(--bad); }
+.problem.warn { border-left-color: var(--warn); }
+.problem-title { display: flex; align-items: center; gap: 8px; }
+.problem-title h3 { overflow-wrap: anywhere; }
+.problem .detail { overflow-wrap: anywhere; }
+.auto-status { margin-top: 10px; padding: 6px 10px; border-radius: 8px; background: var(--btn); font-weight: 600; }
+.auto-status.stopped { background: var(--warn-bg); color: var(--warn); }
+.auto-status.idle { font-weight: 400; color: var(--muted); }
+
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.buttons.end { justify-content: flex-end; }
+.btn { appearance: none; border: 1px solid var(--line); background: var(--btn); color: var(--text); border-radius: 10px; padding: 7px 14px; min-height: 44px; max-width: 100%;
+  font: inherit; font-weight: 650; cursor: pointer; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; text-align: left; gap: 1px; }
+.btn:hover:not(:disabled) { background: var(--btn-hover); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.center { align-items: center; }
+.btn-words { font-weight: 400; font-size: 12.5px; opacity: .9; overflow-wrap: anywhere; }
+.small-btn { min-height: 34px; padding: 4px 12px; align-items: center; }
+.btn:focus-visible, .icon:focus-visible, .switch:focus-visible, summary:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stepper { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.stepper .btn { width: 46px; align-items: center; font-size: 20px; padding: 0; }
+.stepper .count { min-width: 2ch; text-align: center; font-size: 18px; }
+
+.pod { border-top: 1px solid var(--line); }
+.pod:first-child { border-top: 0; }
+.pod > summary { list-style: none; display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; cursor: pointer; }
+.pod > summary::-webkit-details-marker { display: none; }
+.pod > summary > .dot { margin-top: 5px; }
+.pod > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: 5px 4px 0 auto; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+.pod[open] > summary::after { transform: rotate(-135deg); margin-top: 9px; }
+.pod-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.pod-name { font-weight: 650; font-size: 13.5px; overflow-wrap: anywhere; }
+.pod-meta, .usage { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; }
+.tag { padding: 0 7px; border-radius: 6px; background: var(--btn); font-size: 12px; }
+.tag.info { color: var(--info); }
+.pod-body { padding: 0 0 12px 20px; }
+.bar { display: inline-block; width: 80px; height: 6px; border-radius: 3px; background: var(--btn); overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--good); }
+.bar > span.warn { background: var(--warn); }
+.bar > span.bad { background: var(--bad); }
+details.lines > summary { cursor: pointer; margin-top: 8px; color: var(--accent); }
+
+pre { margin: 8px 0 0; padding: 10px; border-radius: 8px; background: var(--code); border: 1px solid var(--line); font-size: 12px; line-height: 1.45;
+  overflow: auto; max-height: 260px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.entry { border-top: 1px solid var(--line); padding: 8px 0; }
+.entry:first-child { border-top: 0; padding-top: 0; }
+.entry-row, .entry summary { display: flex; gap: 10px; align-items: baseline; }
+.entry summary { cursor: pointer; list-style: none; }
+.entry summary::-webkit-details-marker { display: none; }
+.entry summary .what::after { content: "  show"; color: var(--accent); font-size: 12.5px; }
+.entry details[open] summary .what::after { content: "  hide"; }
+.entry .dot { position: relative; top: 1px; }
+.what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.when { white-space: nowrap; }
+.more { margin-top: 10px; }
+
+.copy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.copy-row .mono { padding: 6px 10px; background: var(--code); border: 1px solid var(--line); border-radius: 8px; font-size: 14px; overflow-wrap: anywhere; }
+.center { text-align: center; }
+.linkish { border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; padding: 8px; }
+
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; width: max-content; max-width: min(92vw, 520px);
+  padding: 12px 16px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 600; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); overflow-wrap: anywhere; }
+.toast.good { background: var(--good); color: #fff; }
+.toast.bad { background: var(--bad); color: #fff; }
+
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--text); padding: 0; width: 100%; max-width: min(96vw, 920px); }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+.sheet { height: min(88vh, 780px); }
+.sheet[open] { display: flex; flex-direction: column; }
+.sheet-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
+.sheet-head h3 { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
+.sheet-tools { display: flex; gap: 8px; padding: 10px 16px 0; flex-wrap: wrap; align-items: center; }
+.sheet pre { flex: 1; margin: 10px 16px 16px; max-height: none; min-height: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; background: transparent; color: var(--text); padding: 8px 12px; font: inherit; cursor: pointer; min-height: 38px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+@media (max-width: 600px) {
+  .sheet { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+}
+.confirm { max-width: 440px; }
+.confirm form { padding: 18px; }
+
+.login { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: grid; place-items: center; padding: 20px; }
+.login form { width: 100%; max-width: 360px; }
+.login input { width: 100%; margin-top: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 18px; }
+.login .btn { width: 100%; margin-top: 12px; }
+.error { color: var(--bad); min-height: 1.45em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="top-row">
+      <h1>OilToFly control</h1>
+      <span id="pill" class="pill">Connecting…</span>
+      <span class="grow"></span>
+      <button id="sound" class="icon" type="button" aria-pressed="true" aria-label="Alert sound" title="Alert sound">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path class="slash" d="M3 3l18 18"/></svg>
+      </button>
+      <button id="recheck" class="icon" type="button" aria-label="Check again now" title="Check again now">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      </button>
+    </div>
+    <div id="checked" class="small muted">Waiting for the first check…</div>
+  </header>
+
+  <div id="offline" class="banner bad" role="alert" hidden>Can't reach the control app on your computer. Is it still running, and is the computer awake?</div>
+  <div id="busy" class="banner info" hidden><span class="spinner" aria-hidden="true"></span><span id="busy-text"></span></div>
+
+  <main class="layout">
+    <div class="col">
+      <section class="card auto-card" id="auto-card">
+        <div class="auto-row">
+          <div>
+            <h3 id="auto-title">Auto mode</h3>
+            <p id="auto-text" class="small muted"></p>
+          </div>
+          <button id="auto" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="auto-title"><span></span></button>
+        </div>
+      </section>
+      <section id="problems" aria-label="Problems"></section>
+      <section class="card"><h2>Game</h2><div id="game"></div></section>
+      <section class="card"><h2>Database</h2><div id="db"></div></section>
+      <section class="card"><h2>Pods</h2><div id="pods"></div></section>
+    </div>
+    <div class="col">
+      <section class="card">
+        <h2>Activity</h2>
+        <ol id="activity" class="list"></ol>
+        <button id="activity-more" class="btn small-btn more" type="button" hidden>Show everything</button>
+      </section>
+      <section class="card" id="events-card" hidden><h2>Kubernetes warnings, last 15 min</h2><ol id="events" class="list"></ol></section>
+      <section class="card" id="phone" hidden><h2>Open it on your phone</h2><div id="phone-body"></div></section>
+      <p class="center" id="signout-row" hidden><button id="signout" class="linkish" type="button">Sign out on this device</button></p>
+    </div>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<dialog id="logs" class="sheet" aria-labelledby="logs-title">
+  <div class="sheet-head">
+    <h3 id="logs-title" class="mono">Logs</h3>
+    <button id="logs-close" class="icon" type="button" aria-label="Close" title="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="sheet-tools">
+    <div class="seg" role="group" aria-label="Which logs">
+      <button id="logs-now" type="button" aria-pressed="true">Now</button>
+      <button id="logs-prev" type="button" aria-pressed="false">Before the last restart</button>
+    </div>
+    <button id="logs-refresh" class="btn small-btn" type="button">Load again</button>
+  </div>
+  <pre id="logs-text" tabindex="0"></pre>
+</dialog>
+
+<dialog id="confirm" class="confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h3 id="confirm-title"></h3>
+    <p id="confirm-text" class="muted"></p>
+    <div class="buttons end">
+      <button class="btn center" value="cancel">Cancel</button>
+      <button id="confirm-ok" class="btn primary center" value="ok"></button>
+    </div>
+  </form>
+</dialog>
+
+<div id="login" class="login" hidden>
+  <form id="login-form">
+    <h1>OilToFly control</h1>
+    <p class="muted">Type the password shown on your computer when the control app started. This device then stays signed in for 30 days.</p>
+    <input id="password" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx" aria-label="Password" required>
+    <button id="login-go" class="btn primary center" type="submit">Sign in</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+</div>
+
+<noscript><p class="center">This page needs JavaScript.</p></noscript>
+
+<script>
+"use strict";
+// Everything shown comes from Kubernetes (pod names, logs, messages): it only ever goes in as text, never as HTML.
+const $ = (id) => document.getElementById(id);
+const LOUD = new Set(["crash", "problem", "gave-up", "error"]);
+const KIND = {problem: "bad", crash: "bad", error: "bad", "gave-up": "warn", fixed: "good", auto: "info", action: "info", info: ""};
+const BROKEN = new Set(["CrashLoopBackOff", "Error", "RunContainerError", "CreateContainerError", "CreateContainerConfigError",
+  "StartError", "OOMKilled", "ErrImagePull", "ImagePullBackOff", "InvalidImageName", "ErrImageNeverPull"]);
+const SHORT_LIST = 25;
+const WITHOUT_KUBERNETES = new Set(["start_docker"]);  // the actions that work while Kubernetes is down
+
+let state = null, offset = 0, local = false, offline = false, sending = false, autoSending = false;
+let timer = null, inFlight = false, again = false, newestSeen = null, activityAll = false;
+let logsPod = null, logsPrev = false, toastTimer = null, audio = null;
+const sigs = {}, openKeys = new Set(), slots = {auto: new Map(), detail: new Map(), usage: new Map()};
+let soundOn = true;
+try { soundOn = localStorage.getItem("oiltofly-control-sound") !== "off"; } catch (e) { /* private mode */ }
+
+// ---------------- small helpers
+
+function el(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "data") Object.assign(node.dataset, v);
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) node.append(kid);
+  return node;
+}
+
+function add(node, ...kids) {  // append, skipping what isn't there (append() would write "null")
+  node.append(...kids.flat(Infinity).filter((kid) => kid != null && kid !== false));
+}
+
+function dur(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return s + " s";
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + " min";
+  const h = Math.floor(m / 60);
+  if (h < 48) return h + " h" + (h < 10 && m % 60 ? " " + (m % 60) + " min" : "");
+  return Math.floor(h / 24) + " days";
+}
+const ago = (s) => (s < 3 ? "just now" : dur(s) + " ago");
+const bytes = (n) => (n >= 2 ** 30 ? (n / 2 ** 30).toFixed(1) + " GB" : Math.round(n / 2 ** 20) + " MB");
+const cores = (c) => (c < 0.995 ? Math.round(c * 100) + "% of a core" : c.toFixed(1) + " cores");
+const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const serverNow = () => Date.now() / 1000 + offset;
+
+function changed(name, data) {  // redraw a part only when what it shows changed, so buttons don't vanish under a finger
+  const sig = JSON.stringify(data);
+  if (sigs[name] === sig) return false;
+  sigs[name] = sig;
+  return true;
+}
+
+function fold(key, summary, ...body) {  // a <details> that stays open across redraws
+  return el("details", {open: openKeys.has(key), ontoggle: (e) => (e.currentTarget.open ? openKeys.add(key) : openKeys.delete(key))},
+    el("summary", null, summary), ...body);
+}
+
+function tick() {  // times count up by themselves between checks
+  const now = serverNow();
+  for (const n of document.querySelectorAll("[data-at]")) {
+    const d = now - Number(n.dataset.at);
+    n.textContent = n.dataset.fmt === "for" ? "for " + dur(d) : n.dataset.fmt === "started" ? "started " + ago(d) : ago(d);
+  }
+  const c = $("checked");
+  if (offline && state && state.checked) c.textContent = "Last news " + ago(now - state.checked);
+  else if (state && state.checked) {
+    const d = now - state.checked;
+    c.textContent = d > 15 ? `Last check ${ago(d)}: kubectl is slow or stuck` : `Checked ${ago(d)}`;
+    c.classList.toggle("late", d > 15);
+  }
+}
+
+// ---------------- drawing
+
+function render(s) {
+  const first = state === null;
+  state = s;
+  offset = s.now - Date.now() / 1000;
+  local = s.password != null;
+  drawTop(s);
+  drawAuto(s);
+  drawProblems(s);
+  drawGame(s);
+  drawDb(s);
+  drawPods(s);
+  drawActivity(s);
+  drawEvents(s);
+  drawPhone(s);
+  alerts(s, first);
+  syncButtons();
+  tick();
+}
+
+function drawTop(s) {
+  const bad = s.problems.filter((p) => p.level === "bad").length, warn = s.problems.length - bad;
+  let text = "All good", tone = "good";
+  if (s.reachable === null) [text, tone] = ["Checking…", ""];
+  else if (s.reachable === false) [text, tone] = bad ? ["Kubernetes is down", "bad"] : ["Starting…", "warn"];
+  else if (bad) [text, tone] = [plural(bad, "problem"), "bad"];
+  else if (warn) [text, tone] = [plural(warn, "warning"), "warn"];
+  $("pill").textContent = text;
+  $("pill").className = "pill " + tone;
+  document.title = (bad ? `(${bad}) ` : "") + "OilToFly control";
+  $("busy").hidden = !s.busy;
+  $("busy-text").textContent = s.busy ? "Working: " + s.busy + "…" : "";
+}
+
+function drawAuto(s) {
+  if (!autoSending) $("auto").setAttribute("aria-checked", String(!!s.auto));
+  const L = s.limits || {settle: 20, tries: 3, window_min: 15};
+  $("auto-text").textContent = s.auto
+    ? `On. When a common problem lasts ${L.settle} s, it fixes it by itself: at most ${L.tries} tries per problem in ` +
+      `${L.window_min} min, then it stops and asks you. It never deletes data and never deploys code.`
+    : "Off: problems show up below and you choose Fix or Refresh. Turn it on to have common problems fixed by themselves.";
+  $("auto-card").classList.toggle("on", !!s.auto);
+}
+
+function actButton(label, words, fix, tone) {
+  return el("button", {type: "button", class: "btn act " + (tone || ""), data: {kube: WITHOUT_KUBERNETES.has(fix.action) ? "0" : "1"},
+    onclick: () => run(fix)},
+    el("span", null, label), words ? el("span", {class: "btn-words"}, words) : null);
+}
+
+function logsButton(label, pod, previous) {
+  return el("button", {type: "button", class: "btn", onclick: () => openLogs(pod, previous)}, label);
+}
+
+function crashedBefore(name) {
+  const p = (state.pods || []).find((x) => x.name === name);
+  return !!p && p.restarts > 0 && !(p.status === "Running" && p.ready);
+}
+
+function drawProblems(s) {
+  const list = s.problems;
+  if (changed("problems", [s.reachable === null, list.map((p) => [p.key, p.level, p.title, p.fix, p.restart, p.pod, Math.round(p.since)])])) {
+    const box = $("problems");
+    box.replaceChildren();
+    slots.auto.clear();
+    slots.detail.clear();
+    if (!list.length) {
+      const waiting = s.reachable === null;
+      box.append(el("div", {class: "card calm"}, el("span", {class: "dot " + (waiting ? "" : "good")}),
+        el("div", null, el("h3", null, waiting ? "Checking…" : "Everything is working"),
+          el("p", {class: "small muted"}, waiting ? "Asking Kubernetes how the game is doing."
+            : "All pods run and the game answers. A crash or problem shows up here the moment it starts."))));
+    }
+    for (const p of list) {
+      const detail = el("p", {class: "detail"});
+      const auto = el("p", {class: "auto-status small", hidden: true});
+      slots.detail.set(p.key, detail);
+      slots.auto.set(p.key, auto);
+      const buttons = [];
+      if (p.fix) buttons.push(actButton("Fix", p.fix_words, p.fix, "primary"));
+      if (p.restart && !same(p.restart, p.fix)) buttons.push(actButton("Refresh", p.restart_words, p.restart));
+      if (p.pod) buttons.push(logsButton("Logs", p.pod, crashedBefore(p.pod)));
+      box.append(el("article", {class: "card problem " + p.level},
+        el("div", {class: "problem-title"}, el("span", {class: "dot " + p.level}), el("h3", null, p.title)),
+        detail,
+        el("p", {class: "small muted", data: {at: p.since, fmt: "for"}}),
+        auto,
+        buttons.length ? el("div", {class: "buttons"}, buttons) : null));
+    }
+  }
+  for (const p of list) {  // these change every few seconds: update the words in place
+    const detail = slots.detail.get(p.key), auto = slots.auto.get(p.key);
+    if (detail && detail.textContent !== p.detail) detail.textContent = p.detail;
+    if (!auto) continue;
+    let words = p.auto_status, tone = /stopped|can't/.test(words || "") ? "stopped" : "";
+    if (!words && !s.auto && p.fix && p.auto && p.level === "bad") [words, tone] = ["Auto mode would fix this by itself (it's off)", "idle"];
+    auto.textContent = words || "";
+    auto.hidden = !words;
+    auto.className = "auto-status small " + tone;
+  }
+}
+
+// where Roll back goes: that version's number, and its code when it isn't the code running now
+function rollbackTo(g) {
+  if (g.previous_revision == null) return "the previous version";
+  if (!g.previous_image) return `version ${g.previous_revision}`;
+  return g.previous_image === g.image ? `version ${g.previous_revision} (same code)`
+    : `version ${g.previous_revision} · ${g.previous_image}`;
+}
+
+function stepButton(sign, replicas, label) {
+  const value = replicas + (sign === "+" ? 1 : -1), off = value < 0 || value > 6;
+  return el("button", {type: "button", class: "btn act", "aria-label": label, title: label, data: {off: off ? "1" : "0"},
+    onclick: () => run(value === 0 ? {action: "pause"} : {action: "scale", value})}, sign === "+" ? "+" : "−");
+}
+
+function drawGame(s) {
+  const g = s.game, box = $("game");
+  if (changed("game", [s.reachable, g && {...g, ms: 0, answer_error: 0}])) {
+    box.replaceChildren();
+    if (!s.reachable || !g) box.append(el("p", {class: "muted"}, s.reachable === false ? "Unknown while Kubernetes isn't answering." : "Checking…"));
+    else if (!g.exists) box.append(el("p", null, "OilToFly isn't deployed in Kubernetes."),
+      el("div", {class: "buttons"}, actButton("Deploy", "the code in this folder", {action: "deploy"}, "primary")));
+    else add(box,
+      el("div", {class: "line"}, el("span", {class: "dot " + (g.answering ? "good" : "bad")}),
+        el("strong", null, g.answering ? "Answering players" : "Not answering"), el("span", {id: "game-ms", class: "muted small"})),
+      el("p", {class: "small muted"}, `${g.ready} of ${plural(g.replicas, "pod")} ready · version ${g.revision}`,
+        g.image ? el("span", {class: "mono"}, " · " + g.image) : null),
+      g.rolling ? el("p", {class: "small warn-text"}, `Updating: ${g.updated} of ${g.replicas} on the new version`) : null,
+      g.can_roll_back && g.previous_left ? el("p", {class: "small warn-text"},
+        `Roll back would bring back ${rollbackTo(g)}, which auto mode left because it didn't start.`) : null,
+      el("div", {class: "buttons"},
+        actButton("Refresh all", "restarts the pods one at a time", {action: "restart_game"}),
+        g.can_roll_back ? actButton("Roll back", "to " + rollbackTo(g), {action: "rollback"}) : null,
+        g.replicas > 0 ? actButton("Pause", "stops every game pod", {action: "pause"})
+          : actButton("Start again", "the game pods", {action: "resume"}, "primary"),
+        actButton("Deploy", "the code in this folder", {action: "deploy"})),
+      el("div", {class: "stepper"}, el("span", null, "Game pods"),
+        stepButton("−", g.replicas, "One game pod fewer"), el("strong", {class: "count"}, String(g.replicas)),
+        stepButton("+", g.replicas, "One game pod more")));
+  }
+  const ms = $("game-ms");
+  if (ms && g) ms.textContent = g.answering && g.ms != null ? `in ${g.ms} ms` : "";
+}
+
+function drawDb(s) {
+  const d = s.db, pod = (s.pods || []).find((p) => p.role === "database");
+  if (!changed("db", [s.reachable, d, pod && [pod.name, pod.status, pod.ready, pod.restarts, pod.stopping]])) return;
+  const box = $("db");
+  box.replaceChildren();
+  if (!s.reachable || !d) return box.append(el("p", {class: "muted"}, s.reachable === false ? "Unknown while Kubernetes isn't answering." : "Checking…"));
+  if (!d.exists) return box.append(el("p", null, "The database isn't set up in Kubernetes. Deploy sets it up."));
+  if (d.replicas === 0) return box.append(
+    el("div", {class: "line"}, el("span", {class: "dot bad"}), el("strong", null, "Switched off")),
+    el("p", {class: "small muted"}, "The saved data is kept on its own disk."),
+    el("div", {class: "buttons"}, actButton("Switch on", "keeps all saved data", {action: "start_db"}, "primary")));
+  const ok = !!pod && pod.ready;
+  box.append(
+    el("div", {class: "line"}, el("span", {class: "dot " + (ok ? "good" : "bad")}), el("strong", null, ok ? "Ready" : pod ? pod.status : "Starting")),
+    el("p", {class: "small muted"}, pod ? `${pod.name} · ${pod.restarts ? "restarted " + plural(pod.restarts, "time") : "never restarted"}` : "No database pod yet"),
+    el("div", {class: "buttons"}, actButton("Refresh", "restarts the database, keeps the data", {action: "restart_db"})));
+}
+
+function podRow(p, ref) {
+  const tone = p.stopping ? "" : p.ready ? "good" : BROKEN.has(p.status) ? "bad" : "warn";
+  const usage = el("span", {class: "usage small muted"});
+  slots.usage.set(p.name, usage);
+  const last = p.last_crash, crash = p.crash;
+  return Object.assign(fold("pod:" + p.name, [
+    el("span", {class: "dot " + tone}),
+    el("span", {class: "pod-main"},
+      el("span", {class: "pod-name mono"}, p.name),
+      el("span", {class: "pod-meta small"},
+        el("span", {class: "tag"}, p.role),
+        p.version ? el("span", {class: "tag " + (p.version === "new" ? "info" : "")}, p.version + " version") : null,
+        el("span", {class: tone ? tone + "-text" : "muted"}, p.status + (p.status === "Running" && !p.ready && !p.stopping ? ", not ready" : "")),
+        p.restarts ? el("span", {class: "bad-text"}, plural(p.restarts, "restart")) : null,
+        p.age != null ? el("span", {class: "muted", data: {at: Math.round(ref - p.age), fmt: "started"}}) : null),
+      usage)],
+    el("div", {class: "pod-body small"},
+      p.unschedulable ? el("p", {class: "warn-text"}, "Can't start anywhere: " + p.unschedulable) : null,
+      last ? el("p", null, el("strong", null, last.reason === "Unknown" ? "Last stop: " : "Last crash: "), last.words + (last.code != null ? ` (exit code ${last.code})` : "") + ", ",
+        el("span", {data: {at: Math.round(ref - last.ago)}})) : el("p", {class: "muted"}, "No crash since it started."),
+      crash && crash.why ? el("p", null, el("strong", null, "Why: "), el("span", {class: "mono"}, crash.why)) : null,
+      crash && crash.lines && crash.lines.length ? Object.assign(fold("lines:" + p.name, "The last lines it printed before the crash",
+        el("pre", null, crash.lines.join("\n"))), {className: "lines"}) : null,
+      p.image ? el("p", {class: "muted"}, "Image: ", el("span", {class: "mono"}, p.image)) : null,
+      el("div", {class: "buttons"},
+        logsButton("Logs now", p.name, false),
+        p.restarts ? logsButton("Logs before the last restart", p.name, true) : null,
+        p.role === "database" ? actButton("Refresh", "restarts the database", {action: "restart_db"})
+          : actButton("Refresh", "restarts this pod", {action: "restart_pod", target: p.name})))), {className: "pod"});
+}
+
+function drawPods(s) {
+  const pods = s.pods || [], ref = s.checked || s.now;
+  const sig = pods.map((p) => [p.name, p.role, p.status, p.ready, p.restarts, p.stopping, p.version, p.unschedulable, p.image,
+    p.age == null ? null : Math.round(ref - p.age), p.last_crash && [p.last_crash.words, p.last_crash.code, Math.round(ref - p.last_crash.ago)],
+    p.crash && p.crash.at]);
+  if (changed("pods", [s.reachable, sig])) {
+    const box = $("pods");
+    box.replaceChildren();
+    slots.usage.clear();
+    if (!pods.length) box.append(el("p", {class: "muted"}, s.reachable === false ? "Unknown while Kubernetes isn't answering."
+      : s.reachable === null ? "Checking…" : "No pods are running."));
+    for (const p of pods) box.append(podRow(p, ref));
+  }
+  for (const p of pods) {
+    const slot = slots.usage.get(p.name), u = p.usage;
+    if (!slot) continue;
+    const parts = [];
+    if (u && u.cpu != null) parts.push("CPU " + cores(u.cpu));
+    if (u && u.memory != null) parts.push("memory " + bytes(u.memory) + (u.limit ? " of " + bytes(u.limit) : ""));
+    const text = parts.join(" · ");
+    if (slot.dataset.text === text) continue;
+    slot.dataset.text = text;
+    slot.replaceChildren(text);
+    if (u && u.memory != null && u.limit) {
+      const pct = Math.min(100, (u.memory / u.limit) * 100), fill = el("span", {class: pct > 90 ? "bad" : pct > 75 ? "warn" : ""});
+      fill.style.width = pct.toFixed(1) + "%";
+      slot.append(el("span", {class: "bar", title: Math.round(pct) + "% of its memory limit"}, fill));
+    }
+  }
+}
+
+function drawActivity(s) {
+  const list = s.activity || [];
+  if (!changed("activity", [list.length, list.length && list[0].at, activityAll])) return;
+  const box = $("activity");
+  box.replaceChildren();
+  if (!list.length) box.append(el("li", {class: "entry small muted"}, "Nothing yet. Crashes, problems and fixes show up here as they happen."));
+  for (const a of activityAll ? list : list.slice(0, SHORT_LIST)) {
+    const head = [el("span", {class: "dot " + (KIND[a.kind] || "")}), el("span", {class: "what"}, a.text),
+      el("span", {class: "when small muted", data: {at: a.at}})];
+    box.append(el("li", {class: "entry"}, a.detail ? fold("a:" + a.at + a.text, head, el("pre", null, a.detail)) : el("div", {class: "entry-row"}, head)));
+  }
+  $("activity-more").hidden = activityAll || list.length <= SHORT_LIST;
+}
+
+function drawEvents(s) {
+  const events = s.events || [], ref = s.checked || s.now;
+  $("events-card").hidden = !events.length;
+  if (!changed("events", events.map((e) => [e.object, e.reason, e.message, e.count]))) return;
+  $("events").replaceChildren(...events.map((e) => el("li", {class: "entry"},
+    el("div", {class: "entry-row"}, el("span", {class: "dot warn"}),
+      el("span", {class: "what"}, el("strong", null, e.reason || "Warning"), " ", el("span", {class: "mono small"}, e.object || ""),
+        e.count > 1 ? ` ×${e.count}` : ""),
+      el("span", {class: "when small muted", data: {at: Math.round(ref - e.ago)}})),
+    el("p", {class: "small muted"}, e.message))));
+}
+
+function copyButton(text) {
+  return el("button", {type: "button", class: "btn small-btn", onclick: async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch (err) { b.textContent = "Can't copy"; }
+    setTimeout(() => { b.textContent = "Copy"; }, 1500);
+  }}, "Copy");
+}
+
+function drawPhone(s) {
+  $("phone").hidden = !local;
+  $("signout-row").hidden = local;
+  if (!local || !changed("phone", [s.phone_url, s.password])) return;
+  const box = $("phone-body");
+  box.replaceChildren();
+  if (!s.phone_url) return box.append(el("p", {class: "small muted"},
+    "Phone access is off: the control app was started for this computer only (-LocalOnly). Start it without -LocalOnly to use your phone."));
+  const hidden = "••••-••••-••••", secret = el("span", {class: "mono"}, hidden);
+  box.append(
+    el("p", {class: "small"}, "On your phone, connected to the same Wi-Fi, open:"),
+    el("div", {class: "copy-row"}, el("span", {class: "mono"}, s.phone_url), copyButton(s.phone_url)),
+    el("p", {class: "small"}, "It asks once for this password:"),
+    el("div", {class: "copy-row"}, secret,
+      el("button", {type: "button", class: "btn small-btn", onclick: (e) => {
+        const show = secret.textContent === hidden;
+        secret.textContent = show ? s.password : hidden;
+        e.currentTarget.textContent = show ? "Hide" : "Show";
+      }}, "Show"),
+      copyButton(s.password)),
+    el("p", {class: "small muted"}, "Phone can't open it? Check it's on the Wi-Fi, not mobile data, and that Windows Firewall lets Python " +
+      "in on private networks. A new password (signs every phone out): start the control app with -NewPassword."));
+}
+
+// ---------------- alerts: a sound, a buzz on the phone, and the count in the tab's title
+
+function alerts(s, first) {
+  const list = s.activity || [];
+  if (first || newestSeen === null) newestSeen = list.length ? list[0].at : 0;
+  else {
+    if (list.some((a) => a.at > newestSeen && LOUD.has(a.kind))) beep();
+    if (list.length) newestSeen = Math.max(newestSeen, list[0].at);
+  }
+}
+
+function beep() {
+  if (soundOn && audio) {
+    try {
+      const t = audio.currentTime;
+      for (const [start, freq] of [[0, 880], [0.22, 660], [0.44, 880]]) {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, t + start);
+        g.gain.exponentialRampToValueAtTime(0.25, t + start + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + start + 0.18);
+        o.connect(g).connect(audio.destination);
+        o.start(t + start);
+        o.stop(t + start + 0.2);
+      }
+    } catch (e) { /* no sound, then */ }
+  }
+  if (soundOn && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+}
+
+function wakeAudio() {  // browsers allow sound only after you touch the page once
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+  } catch (e) { audio = null; }
+}
+
+function drawSound() {
+  $("sound").setAttribute("aria-pressed", String(soundOn));
+  $("sound").title = soundOn ? "Alert sound is on" : "Alert sound is off";
+}
+
+// ---------------- talking to the control app
+
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", cache: "no-store", headers: {"X-Control": "1", "Content-Type": "application/json"},
+    body: JSON.stringify(body || {})});
+  let data = {};
+  try { data = await r.json(); } catch (e) { /* not JSON */ }
+  if (r.status === 401 && path !== "/api/login") showLogin();
+  return {ok: r.ok, status: r.status, data};
+}
+
+async function poll() {
+  if (!$("login").hidden) return;
+  if (inFlight) { again = true; return; }
+  inFlight = true;
+  clearTimeout(timer);
+  let next = true, s = null;
+  try {
+    const r = await fetch("/api/state", {headers: {"X-Control": "1"}, cache: "no-store"});
+    if (r.status === 401) { next = false; showLogin(); }
+    else if (r.ok) s = await r.json();
+    else throw new Error("HTTP " + r.status);
+    offline = false;
+  } catch (e) {
+    offline = true;
+  }
+  $("offline").hidden = !offline;
+  if (offline) { $("pill").textContent = "Offline"; $("pill").className = "pill bad"; syncButtons(); tick(); }
+  if (s) {
+    try { render(s); } catch (e) { console.error(e); }
+  }
+  inFlight = false;
+  if (!next) return;
+  if (again) { again = false; timer = setTimeout(poll, 0); }
+  else timer = setTimeout(poll, document.hidden ? 10000 : 2000);
+}
+
+function syncButtons() {
+  const off = sending || offline || !state || !!state.busy, down = !state || !state.reachable;
+  for (const b of document.querySelectorAll("button.act")) b.disabled = off || b.dataset.off === "1" || (down && b.dataset.kube !== "0");
+}
+
+const ASK = {
+  rollback: () => {
+    const g = (state && state.game) || {}, to = rollbackTo(g);
+    return g.previous_left
+      ? {title: `Bring back ${to}?`, ok: "Bring it back", danger: true,
+        text: "Auto mode rolled back from this version because it didn't start. If it still doesn't, the version " +
+          "running now keeps serving players."}
+      : {title: `Go back to ${to}?`, ok: "Go back",
+        text: "The game switches to it one pod at a time, so players stay connected."};
+  },
+  pause: () => ({title: "Pause the game?", ok: "Pause the game", danger: true,
+    text: "Every game pod stops and nobody can play until you press Start again. Saved games are kept."}),
+  deploy: () => ({title: "Deploy the code in this folder?", ok: "Deploy",
+    text: "It builds the code on your computer and starts it in Kubernetes, one pod at a time; it takes a minute or two. " +
+      "If the new version doesn't start, the old one keeps running."}),
+  restart_db: () => ({title: "Restart the database?", ok: "Restart the database", danger: true,
+    text: "For a few seconds the game can't load or save. All saved data is kept: it lives on its own disk."}),
+};
+
+async function run(fix) {
+  const ask = ASK[fix.action] && ASK[fix.action](fix);
+  if (ask && !(await confirmBox(ask))) return;
+  sending = true;
+  syncButtons();
+  try {
+    const r = await post("/api/action", fix);
+    if (r.status !== 401) toast(r.ok ? r.data.message || "Done" : r.data.error || "That didn't work", r.ok ? "good" : "bad");
+  } catch (e) {
+    toast("Can't reach the control app", "bad");
+  } finally {
+    sending = false;
+    syncButtons();
+    poll();
+  }
+}
+
+function confirmBox(ask) {
+  const d = $("confirm"), ok = $("confirm-ok");
+  $("confirm-title").textContent = ask.title;
+  $("confirm-text").textContent = ask.text;
+  ok.textContent = ask.ok;
+  ok.className = "btn center " + (ask.danger ? "danger" : "primary");
+  d.returnValue = "";
+  return new Promise((resolve) => {
+    d.addEventListener("close", () => resolve(d.returnValue === "ok"), {once: true});
+    d.showModal();
+  });
+}
+
+function toast(text, tone) {
+  const t = $("toast");
+  t.textContent = text;
+  t.className = "toast " + (tone || "");
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 4500);
+}
+
+function showLogin() {
+  clearTimeout(timer);
+  if ($("logs").open) $("logs").close();
+  $("login").hidden = false;
+  setTimeout(() => $("password").focus(), 50);
+}
+
+// ---------------- logs
+
+function tidy(text) {  // "2026-12-06T10:11:12.123456789Z message" -> "12:11:12  message", in this device's time
+  return text.replace(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?Z /gm, (all, t) => {
+    const d = new Date(t + "Z");
+    return isNaN(d) ? all : d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"}) + "  ";
+  });
+}
+
+async function openLogs(pod, previous) {
+  logsPod = pod;
+  logsPrev = previous;
+  $("logs-title").textContent = pod;
+  $("logs-now").setAttribute("aria-pressed", String(!previous));
+  $("logs-prev").setAttribute("aria-pressed", String(previous));
+  const pre = $("logs-text");
+  pre.textContent = "Loading…";
+  if (!$("logs").open) $("logs").showModal();
+  try {
+    const r = await fetch(`/api/logs?pod=${encodeURIComponent(pod)}&previous=${previous ? 1 : 0}`, {headers: {"X-Control": "1"}, cache: "no-store"});
+    if (r.status === 401) return showLogin();
+    const text = await r.text();
+    if (logsPod !== pod || logsPrev !== previous) return;  // you asked for other logs meanwhile
+    pre.textContent = tidy(text);
+    pre.scrollTop = pre.scrollHeight;
+  } catch (e) {
+    pre.textContent = "Can't reach the control app.";
+  }
+}
+
+// ---------------- buttons that are always there
+
+$("auto").addEventListener("click", async () => {
+  if (!state) return;
+  const on = $("auto").getAttribute("aria-checked") !== "true";
+  autoSending = true;
+  $("auto").setAttribute("aria-checked", String(on));
+  try {
+    const r = await post("/api/auto", {on});
+    if (r.ok) toast(on ? "Auto mode is on" : "Auto mode is off", "good");
+    else if (r.status !== 401) toast(r.data.error || "Couldn't change auto mode", "bad");
+  } catch (e) {
+    toast("Can't reach the control app", "bad");
+  } finally {
+    autoSending = false;
+    poll();
+  }
+});
+
+$("recheck").addEventListener("click", async () => {
+  const b = $("recheck");
+  b.classList.add("spin");
+  try { await post("/api/action", {action: "recheck"}); } catch (e) { /* the next check shows it */ }
+  setTimeout(() => { b.classList.remove("spin"); poll(); }, 1200);
+});
+
+$("sound").addEventListener("click", () => {
+  soundOn = !soundOn;
+  try { localStorage.setItem("oiltofly-control-sound", soundOn ? "on" : "off"); } catch (e) { /* private mode */ }
+  drawSound();
+  if (soundOn) { wakeAudio(); beep(); }
+});
+
+$("activity-more").addEventListener("click", () => { activityAll = true; if (state) drawActivity(state); tick(); });
+$("logs-close").addEventListener("click", () => $("logs").close());
+$("logs").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("logs").close(); });  // a tap outside closes it
+$("logs-now").addEventListener("click", () => openLogs(logsPod, false));
+$("logs-prev").addEventListener("click", () => openLogs(logsPod, true));
+$("logs-refresh").addEventListener("click", () => openLogs(logsPod, logsPrev));
+
+$("signout").addEventListener("click", async () => {
+  try { await post("/api/logout", {}); } catch (e) { /* signed out here anyway */ }
+  state = null;
+  showLogin();
+});
+
+$("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("login-go").disabled = true;
+  $("login-error").textContent = "";
+  try {
+    const r = await post("/api/login", {password: $("password").value});
+    if (r.ok) {
+      $("login").hidden = true;
+      $("password").value = "";
+      poll();
+    } else $("login-error").textContent = r.data.error || "Couldn't sign in";
+  } catch (err) {
+    $("login-error").textContent = "Can't reach the control app on your computer.";
+  } finally {
+    $("login-go").disabled = false;
+  }
+});
+
+document.addEventListener("pointerdown", wakeAudio, {passive: true});
+document.addEventListener("keydown", wakeAudio);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+drawSound();
+setInterval(tick, 1000);
+poll();
+</script>
+</body>
+</html>

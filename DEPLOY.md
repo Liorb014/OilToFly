@@ -52,6 +52,7 @@ the online server.
 
    Every 5 seconds it shows each pod's state, whether it's ready, how many times it restarted and why it last
    crashed, plus recent warnings, and beeps when something needs a look. `-Once` checks once (exit code 1 on trouble).
+   To also fix things, from this computer or your phone, use the control app (below).
 
 Kubernetes restarts a crashed or stuck pod by itself (it checks `/healthz` every 10 seconds) and sends players
 only to pods whose `/readyz` answers. To see what happened:
@@ -68,6 +69,48 @@ only to pods whose `/readyz` answers. To see what happened:
 
 The database password is made once, at random, and kept only inside Kubernetes (Secret `oiltofly-db`).
 There are no backups in this setup.
+
+### Control app: see what crashed and fix it, also from your phone
+A page that watches all of it live (the game's pods, the database, Docker Desktop itself), says what crashed and
+why (in plain words, with the last lines the program printed), and has the buttons to fix it. It runs on this
+computer, outside Kubernetes, so it keeps working when Kubernetes doesn't. It needs Python 3.9 or newer, nothing else.
+
+       powershell -ExecutionPolicy Bypass -File k8s\control.ps1
+
+It opens http://127.0.0.1:8090 here, without a password. Its window shows an address and a password for your phone:
+on the same Wi-Fi, open the address on the phone and type the password once; the phone stays signed in for 30 days.
+If the phone can't open it, let Python through Windows Firewall on private networks. `-LocalOnly` keeps phones out;
+`-NewPassword` makes a new password and signs every phone out (it's kept in `.oiltofly-control.json` in your user
+folder). Keep the window open: closing it stops the control app, auto mode included.
+
+Each problem gets **Fix** (what usually solves it) and, when that's something else, **Refresh** (restart the pod or the
+database). Each pod shows its logs, also from before its last restart. The page also restarts every game pod one at a
+time, rolls back, pauses and starts the game again, changes how many game pods run, and deploys this folder's code.
+It beeps, and buzzes the phone, when something crashes.
+
+**Auto mode** (the switch at the top) presses Fix by itself:
+
+| Problem | What auto mode does |
+|---|---|
+| Docker Desktop isn't running | starts it; Kubernetes, the game and the database come back by themselves |
+| The database is switched off, or keeps failing | switches it on, or restarts it (the data is on its own disk) |
+| A new version crashes on start, or its image is missing | rolls back to the previous version |
+| A game pod keeps crashing, or is stuck not ready | restarts that pod (or the database, when that's the cause) |
+| The game stops answering, for no reason it can see | restarts the game pods, one at a time |
+
+It acts only once a problem has lasted 20 seconds (Kubernetes often fixes it first), leaves 40 seconds between two
+fixes, and tries one problem at most 3 times in 15 minutes; then it stops and the page says it needs you. It never
+rolls back into the version it just left, never deletes data and never deploys code. If you quit Docker Desktop on
+purpose, switch auto mode off first, or it starts Docker Desktop again. Tried on this computer: a game pod killed
+(Kubernetes restarted it; the page showed the crash and its last lines), a version with a wrong database address and
+one with an image that doesn't exist (both rolled back), the database switched off (switched on again) and Docker
+Desktop stopped (started again). Each was fixed within a minute and a half, and the game kept answering through the
+pod crash and both bad versions.
+
+Who can use it: this computer, and devices that know the password (5 wrong tries lock a device out for 5 minutes;
+30 in an hour lock everyone out). Other web pages can't press its buttons: each command needs a header that only
+the page itself sends, from its own address. It's plain HTTP, so keep it to your home Wi-Fi: never forward port 8090
+on your router.
 
 ## The GitHub check
 `.github/workflows/check.yml` runs on every push: the tests, then it builds the server image, starts it and
