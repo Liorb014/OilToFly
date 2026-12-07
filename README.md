@@ -32,9 +32,13 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - Ties: most completed tickets, then the longest path (its length, even when nobody tied gets the bonus); still equal means a draw.
 - Double routes: with 4-5 players both lanes can be used (by different players); with 2-3 players only one lane, and nobody takes both. Routes are straight lines like in Ticket to Ride and never cross; they only meet at cities. Every city has 2-6 neighbours (usually 3-4), about 3 in 10 links are double, and every continent has several ways out.
 - On the map, each oil barrel on a route is one fuel card (and one plane) needed to claim it.
-- The end screen has a "How the points add up" dropdown for every player (routes by length, tickets, bonus).
-- Game screen: the map and your tickets/card bank are on top; your hand starts level with the moves log below (the page scrolls if needed). Drag the bars to resize and the dots to move panels between the two right-hand columns (saved per browser).
+- Game screen: the players on top, then the map and your tickets/card bank; your hand starts level with the moves log below (the page scrolls if needed). Drag the bars to resize and the dots to move panels between the two right-hand columns (saved per browser).
+- Whose turn it is shows on a thin strip along the bottom edge of the map, in that player's colour, with the Pass button
+  when passing is allowed. When the map is taller than the screen the strip stays in sight at the bottom of the screen.
 - Maps look like a real atlas: real coastlines and country borders (gently stretched so the cities have room), soft country colours, blue sea with shallow water along the coasts. The routes are straight and clean on top. Names, barrels and lines keep clear gaps (checked by the tests). Other map colours can be picked in Settings.
+- 3D map (Settings, on by default): the map is seen at an angle, like a board on a table. The land stands on cliffs
+  above the sea, city dots are tokens lying on the ground, and barrels, signs and ships stand upright, the nearer ones
+  in front. The tilt is mild (0.85) so that name signs don't run into each other; turning it off gives the flat map.
 - Pointing at a ticket makes its two cities glow on the map; a click or tap keeps them glowing for 4 seconds.
   Only that player sees it.
 - Sounds: a soft tick when the turn passes to someone else, a cabin "ding-dong" when it is your turn (also when you
@@ -53,7 +57,12 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   tickets; Hard also takes the face-up colours it needs and saves cards for long routes. They move about a second apart.
 - Leaving: if a player closes the game or stops answering for 8 seconds, the others see a 10-second countdown.
   If the player isn't back by then, a Medium bot plays for them until they return.
-- Game over: everyone is asked to play a rematch (same players and bots, same map) or go back to the welcome page.
+- Game over: a results board opens, like at the end of a board game: the winner in their colour, then three tabs.
+  Score: routes, tickets, longest path bonus and total for every player, in order. Statistics: routes and barrels
+  claimed, longest route and path, tickets completed and missed, turns, cards from the deck and face up, ticket draws,
+  passes, planes and cards left (the best in each row stands out). Tickets and routes: how each player's points add up.
+  From there: a rematch (same players and bots, same map), back to the welcome page, or back to the map, whose strip
+  opens the results again.
 - Premium (free switch while testing, the star button at the top): chat and emotes in games, direct messages,
   your own colour, profile picture and name, private games joined with a code or invite link, removing players
   from games you host (a bot takes their seat), and your own songs (kept only in your browser, heard only by you).

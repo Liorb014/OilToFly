@@ -21,7 +21,7 @@
   .game { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:12px; padding:12px; align-items:start }
   .turnbar { grid-column:1 / -1; min-width:0 }
   .left { min-width:0 } .split, .grip { display:none }
-  .o-map .mapwrap { margin-bottom:0 }
+  .o-map { position:relative } .o-map .mapwrap { margin-bottom:0 }
   @media (min-width:901px) { .o-route { position:fixed; right:16px; bottom:16px; width:330px; z-index:5; filter:drop-shadow(0 6px 18px #000c) } .o-route .box { margin:0 } }
   .col { min-width:0 }
   .col .box { margin-bottom:12px }
@@ -29,16 +29,16 @@
     /* the map and the right column (tickets, card bank) share the top row; the hand and the moves log start together below */
     .game { grid-template-columns:minmax(0,1fr) 12px var(--side,340px); grid-template-rows:auto var(--maph,600px) 12px auto; align-items:stretch; gap:0; box-sizing:border-box }
     .turnbar { margin-bottom:10px; padding:8px 10px }
-    .turnbar .banner { padding:6px 12px; margin-bottom:12px } .turnbar .banner h2 { font-size:19px }
     .turnbar .players { gap:12px 10px; padding:6px 2px 2px }
     .turnbar .player { display:flex; align-items:center; gap:10px; padding:6px 10px }
     .turnbar .player.active { border-top-width:3px }
-    .turnbar .player .head { margin:0; flex:1 1 auto; min-width:0 } .turnbar .player .avatar { width:32px; height:32px } .turnbar .player .avatar svg.ico { width:21px; height:21px }
+    .turnbar .player .head { margin:0; flex:1 1 auto; min-width:90px } .turnbar .player .avatar { width:32px; height:32px } .turnbar .player .avatar svg.ico { width:21px; height:21px }
     .turnbar .player .badge { top:-12px }
-    .turnbar .player .stats { flex:none; display:flex; gap:5px } .turnbar .player .stat { padding:3px 8px; flex-direction:row; gap:5px } .turnbar .player .stat small { display:none }
+    /* a narrow card puts its numbers on two rows rather than squeezing the name */
+    .turnbar .player .stats { flex:0 1 auto; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:5px } .turnbar .player .stat { padding:3px 8px; flex-direction:row; gap:5px } .turnbar .player .stat small { display:none }
     .left { display:contents }
-    .o-map { grid-column:1; grid-row:2; min-height:0; position:relative }
-    .o-map .mapwrap { position:absolute; inset:0; margin:0 } .o-map .mapwrap > svg { height:100% }
+    .o-map { grid-column:1; grid-row:2; min-height:0; display:flex; flex-direction:column }   /* the map, then its strip */
+    .o-map .mapwrap { flex:1; min-height:0; margin:0 } .o-map .mapwrap > svg { height:100% }
     .split { display:block; position:relative; touch-action:none; user-select:none }
     .split::after { content:""; position:absolute; border-radius:4px; background:var(--muted); opacity:.35 }
     .split.v { grid-column:2; grid-row:2 / 5; cursor:col-resize } .split.v::after { left:4px; right:4px; top:35%; bottom:35% }
@@ -69,11 +69,24 @@
   .mapwrap { position:relative; margin-bottom:12px; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
   .mapwrap:active { cursor:grabbing }
   .mapwrap > svg { display:block; background:#4d93b8; border:3px solid #24180c; border-radius:14px }
+  .o-map .mapwrap > svg { border-bottom:0; border-radius:14px 14px 0 0 }   /* the strip below closes the frame */
+  /* Whose turn it is: a thin strip along the map's bottom edge, in the colour of the player whose turn it is (the
+     winner's at the end). It closes the map's frame, like the front edge of a board. */
+  .mapbar { --p:var(--accent); display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:2px 12px;
+            min-height:34px; padding:3px 12px; border:3px solid #24180c; border-top:0; border-radius:0 0 14px 14px;
+            color:#10192a; font-weight:700; text-align:center; background:var(--p);
+            background:linear-gradient(180deg, color-mix(in srgb, var(--p), #fff 30%), var(--p) 40%, color-mix(in srgb, var(--p), #000 25%));
+            box-shadow:inset 0 4px 4px -3px #000a; position:sticky; bottom:0; z-index:2 }   /* stays in sight when the map runs past the screen */
+  .mapbar h2 { margin:0; font-size:15px; font-weight:900; letter-spacing:.05em; color:inherit }
+  .mapbar p { margin:0; font-size:14px }
+  .mapbar button { padding:2px 12px; font-weight:700; border-color:#10192a66 }
+  .mapbar .notice { flex-basis:100%; margin:0 0 3px; padding:2px 10px; border-radius:6px; background:#10192acc; color:#ffe9a8; font-size:13px }
   .zoombar { position:absolute; right:8px; top:8px; display:flex; gap:6px }
   .zoombar button { min-width:38px; height:36px; background:#18283fe6; font-weight:700 }
   @media (max-width:900px) { .zoombar { position:static; justify-content:flex-end; margin-top:6px } }
   .route { cursor:pointer } .route .pop { transition:transform .12s }
-  .route:hover .pop { transform:scale(1.14) } .route:hover .barrel > path:first-child { stroke:#fff }
+  /* a route is drawn in two parts (its line, then its barrels among the others): .hover lights both */
+  .route:hover .pop, .route.hover .pop { transform:scale(1.14) } .route:hover .barrel > path:first-child, .route.hover .barrel > path:first-child { stroke:#fff }
   .route.chosen .pop { animation:hop .8s ease-in-out infinite alternate }
   @keyframes hop { from { transform:scale(1) } to { transform:scale(1.16) } }
   .wanted-ring { animation:ring 1.4s ease-out infinite }
@@ -143,12 +156,8 @@
   .log { max-height:190px; overflow-y:auto; overscroll-behavior:contain; padding-right:6px }
   .log p { display:flex; gap:8px; align-items:center; margin:0; padding:7px 0; border-bottom:1px solid var(--line) }
   .log .dot { flex:none; margin:0 }
-  /* whose turn it is */
-  .turnbar { --p:var(--accent); background:var(--panel); border:2px solid var(--line); border-radius:14px; padding:12px }
-  .banner { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; justify-content:center; text-align:center;
-            margin-bottom:14px; padding:10px 14px; border-radius:10px; background:var(--p); color:#10192a }
-  .banner h2 { margin:0; font-size:24px; font-weight:900; letter-spacing:.04em; color:inherit }
-  .banner p { margin:0; font-weight:700 }
+  /* the players */
+  .turnbar { background:var(--panel); border:2px solid var(--line); border-radius:14px; padding:12px }
   .players { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; padding:2px }
   .player { --p:#888; position:relative; border:2px solid var(--line); border-top:6px solid var(--p); border-radius:12px; padding:10px; background:#132238 }
   .players.has-active .player:not(.active) { opacity:.55 }
@@ -173,7 +182,7 @@
   }
   #error { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#8d2a2a; padding:8px 14px; border-radius:8px }
   #error:empty { display:none }
-  /* menu, dialogs, scoreboard */
+  /* menu, dialogs */
   @media (max-width:600px) { header { flex-wrap:wrap; gap:6px; padding:8px 10px } header h1 { flex-basis:100% } header button { padding:4px 10px }
     header h1 button { padding:0 } #who { flex:1 } .setting { flex-wrap:wrap } }
   header h1 button { background:none; border:0; padding:0; color:inherit; font:inherit }
@@ -187,10 +196,6 @@
   .home .logo, .home h2, .home p { text-shadow:0 2px 8px #000c } .home p { color:var(--ink) !important }
   .route.shut { opacity:.3 } .route.shut * { cursor:not-allowed }
   .ship { animation:bob 3.2s ease-in-out infinite alternate } @keyframes bob { from { transform:translateY(-2px) rotate(-3deg) } to { transform:translateY(3px) rotate(3deg) } }
-  details.sum { margin-top:10px; font-size:12px } details.sum summary { cursor:pointer; padding:8px; border-radius:8px; background:var(--accent); color:#1b1300; font-weight:800; text-align:center; list-style:none }
-  details.sum summary::-webkit-details-marker { display:none } details.sum summary::after { content:" \25be" } details.sum[open] summary::after { content:" \25b4" }
-  details.sum .line { display:flex; justify-content:space-between; gap:8px; padding:5px 4px; border-bottom:1px solid var(--line) }
-  details.sum .line.head { font-weight:800 } details.sum .which { color:var(--muted); padding:2px 12px } details.sum .line.all { font-size:15px; font-weight:900; border:0 }
   .home .logo { font-size:clamp(38px, 7vh, 52px); font-weight:900; color:var(--accent); line-height:1.1; text-shadow:0 4px 0 #0007 }
   .home .logo span { display:inline-block; animation:fly 3s ease-in-out infinite alternate }
   @keyframes fly { from { transform:translate(-6px,4px) rotate(-8deg) } to { transform:translate(6px,-6px) rotate(8deg) } }
@@ -233,23 +238,54 @@
                         80% { opacity:1 } 100% { opacity:0; transform:translateY(-20px) } }
   @media (max-width:600px) { .turn-pop span { padding:10px 24px; font-size:26px } }
   @media (prefers-reduced-motion:reduce) { .turn-pop span { animation:none } }
-  .player.result { opacity:1 !important }
-  .player.result.first { border-color:var(--accent); box-shadow:0 0 18px 4px #ffd76a99 }
-  .player .total { display:block; text-align:center; font-size:38px; font-weight:900; line-height:1; margin:2px 0 10px }
-  .player .total small { display:block; font-size:11px; font-weight:600; color:var(--muted) }
-  .player .trips { margin-top:8px; font-size:12px }
-  .player .trips div { display:flex; justify-content:space-between; gap:8px; padding:3px 6px; border-radius:6px; background:#1d3151; margin-top:4px }
-  .player .trips .ok b { color:#6fe39a } .player .trips .no b { color:#ff8d8d }
+  /* the results board at the end of a game: the winner in their colour, then tabs */
+  dialog[data-kind=end] { width:min(720px, calc(100vw - 24px)) }
+  .over-hero { --pc:var(--accent); text-align:center; padding:12px 10px 10px; border-radius:16px;
+               background:radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--pc) 45%, transparent), transparent 70%) }
+  .over-hero h2 { margin:0; font-size:clamp(22px, 6vw, 28px); font-weight:900; letter-spacing:.02em; text-transform:none; color:var(--ink) }
+  .over-hero p { margin:4px 0 0; color:var(--muted) }
+  .tabs { display:flex; gap:6px; margin:12px 0; padding:4px; border-radius:12px; background:#0005 }
+  .tabs button { flex:1; border:0; background:transparent; font-weight:700; color:var(--muted) }
+  .tabs button.sel { background:var(--line); color:var(--ink); box-shadow:0 2px 0 #0007 }
+  .over-body { height:min(46vh, 430px); overflow-y:auto; overscroll-behavior:contain }   /* the same for every tab */
+  .table-scroll { overflow-x:auto }
+  .score-table, .stats-table { width:100%; border-collapse:separate; border-spacing:0 4px; font-variant-numeric:tabular-nums }
+  .score-table th, .stats-table thead th { font-weight:600; color:var(--muted); font-size:12px; padding:4px 6px; text-align:center; vertical-align:bottom }
+  .score-table th small { display:block; font-size:11px; white-space:nowrap }
+  .th-icon { font-size:18px }
+  .score-table td { padding:8px 6px; text-align:center; background:#0004 }
+  .score-table td:first-child { border-start-start-radius:10px; border-end-start-radius:10px; border-inline-start:4px solid var(--pc) }
+  .score-table td:last-child { border-start-end-radius:10px; border-end-end-radius:10px }
+  .score-table td.zero { color:var(--muted) }
+  .score-table td.total { font-size:20px; font-weight:900; color:var(--accent) }
+  .score-table .rank { width:2.4em; font-size:18px; font-weight:800 }
+  .score-table tr.winner td { background:#ffd76a2e }
+  .score-table .name, .stats-table tbody th { text-align:start }
+  .person { display:inline-flex; align-items:center; gap:8px; font-weight:700; white-space:nowrap }
+  .person .avatar { --p:#888; width:30px; height:30px; flex:none; border-radius:50%; background:var(--p); display:flex; align-items:center; justify-content:center; overflow:hidden }
+  .person .avatar svg.ico { width:20px; height:20px; color:#0f1b2d } .person .avatar .robot { font-size:17px }
+  .person em { color:var(--muted); font-weight:400; font-style:normal }
+  .stats-table thead .person { flex-direction:column; gap:2px; font-size:11px; white-space:normal }
+  .stats-table tbody th { font-weight:600; font-size:13px; padding:5px 8px; white-space:nowrap }
+  .stats-table td { text-align:center; padding:5px 8px; background:#0003 }
+  .stats-table td.best { color:var(--accent); font-weight:900 }
+  .stats-table td.wait { color:var(--muted) }
+  .trips { margin-bottom:12px; padding:8px 12px; border-radius:12px; background:#0003; border-inline-start:4px solid var(--pc) }
+  .trips-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:4px }
+  .trips-head b { font-size:22px; color:var(--accent) }
+  .sum { font-size:13px }
+  .sum .line { display:flex; justify-content:space-between; gap:8px; padding:4px; border-bottom:1px solid var(--line) }
+  .sum .line.head { font-weight:800 } .sum .which { color:var(--muted); padding:2px 12px } .sum .line.all { font-size:15px; font-weight:900; border:0 }
+  .sum .ok b { color:#6fe39a } .sum .no b { color:#ff8d8d }
+  dialog .end { justify-content:center; margin-top:12px }
   .calm *, .calm *::before { animation:none !important; transition:none !important }
   /* people: pictures, bots, who left, emotes */
-  .player .avatar img, .seat .avatar img, .talk .avatar img, .profile-pic img { width:100%; height:100%; border-radius:50%; object-fit:cover; display:block }
+  .player .avatar img, .seat .avatar img, .talk .avatar img, .person .avatar img, .profile-pic img { width:100%; height:100%; border-radius:50%; object-fit:cover; display:block }
   .avatar .robot, .profile-pic .robot { font-size:22px; line-height:1 }
   .player .gone { display:inline-block; margin-top:3px; padding:1px 8px; border-radius:20px; background:#ff9d00; color:#1b1300; font-size:11px; font-weight:800 }
   .player .gone.bot { background:#9fb3d1 }
   .player .tools { display:flex; gap:4px; flex:none; margin-inline-start:auto; align-self:flex-start }
   button.mini { padding:2px 8px; font-size:13px; line-height:1.3 }
-  .banner .notice { flex-basis:100%; margin:0; padding:4px 10px; border-radius:8px; background:#10192acc; color:#ffe9a8; font-weight:700 }
-  .banner .end { flex-basis:100%; justify-content:center }
   .emote-pop { position:fixed; z-index:30; transform:translate(-50%,-100%); pointer-events:none; font-size:42px; line-height:1; text-align:center;
                filter:drop-shadow(0 4px 8px #000a); animation:float 2.6s ease-out forwards }
   .emote-pop.text { font-size:30px; font-weight:900; color:#ffd76a; -webkit-text-stroke:1.5px #1b1300 }
@@ -300,7 +336,7 @@
 <script>
 // ---------------- settings, saved in this browser
 const DEFAULTS = {v:4, lang:"en", music:true, musicVolume:35, musicTrack:"all", effects:true, effectsVolume:70, cardSounds:true, routeSounds:true,
-  alertSounds:true, turnAlert:true, mapStyle:"classic", table:"sunset", areaNames:true, animations:true};
+  alertSounds:true, turnAlert:true, mapStyle:"classic", table:"sunset", areaNames:true, animations:true, board3d:true};
 const store = { get:k=>{try{return localStorage.getItem(k)}catch{return null}},
                 set:(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}} };
 const settings = {...DEFAULTS};
@@ -319,7 +355,7 @@ const HE = {
   "Layout":"פריסה", "Reset layout":"איפוס הפריסה", "Drag to resize":"גררו כדי לשנות גודל", "Drag to move":"גררו כדי להזיז",
   "Drag the bars between the panels to resize them, and the dots in a corner to move a panel.":"גררו את הפסים שבין החלקים כדי לשנות גודל, ואת הנקודות שבפינה כדי להזיז חלק.",
   "Point at a ticket to light up its two cities on the map, or click it to light them for 4 seconds.":"הצביעו על כרטיס כדי להאיר את שתי הערים שלו במפה, או לחצו עליו כדי להאיר אותן ל-4 שניות.",
-  "How the points add up":"איך מחושבות הנקודות", "{n} barrels: {count} × {points} points":"{n} חביות: {count} × {points} נקודות",
+  "{n} barrels: {count} × {points} points":"{n} חביות: {count} × {points} נקודות",
   "Routes":"נתיבים", "Tickets":"כרטיסים", "Longest path bonus":"בונוס הדרך הארוכה", "Total":"סה\"כ", "Lagoon":"לגונה", "Sunset":"שקיעה",
   "Welcome aboard!":"ברוכים הבאים!", "Collect fuel, claim flight routes and fly your tickets.":"אספו דלק, תפסו נתיבי טיסה והשלימו את הכרטיסים.",
   "Create game":"יצירת משחק", "Join game":"הצטרפות למשחק", "Rules":"חוקים", "Settings":"הגדרות", "Menu":"תפריט", "Sign out":"יציאה",
@@ -350,7 +386,7 @@ const HE = {
     "זום בגלגלת העכבר או בצביטה, וגרירה להזזה. כל חבית = קלף דלק אחד באותו צבע; חביות עם ? מקבלות כל צבע אחד. לחצו על נתיב כדי לתפוס אותו.",
   "Zoom in":"התקרבות", "Zoom out":"התרחקות", "Show whole map":"הצגת כל המפה", "Route map":"מפת הנתיבים",
   "ARRIVED":"הגיע", "MISSED":"פוספס", "POINTS":"נקודות", "OILTOFLY AIR":"OILTOFLY AIR", "FLIGHT No. {n}":"טיסה מס' {n}",
-  "WINNER":"מנצח", "total points":"סה\"כ נקודות", "routes":"נתיבים", "longest path":"הדרך הארוכה", "bonus":"בונוס",
+  "WINNER":"מנצח",
   "Ticket completed! +{n}":"כרטיס הושלם! +{n}", "Hidden until the end of the game":"מוסתר עד סוף המשחק",
   "drew from the deck":"משך/ה מהחפיסה", "took a {color} card":"לקח/ה קלף {color}", "claimed {a} – {b}":"תפס/ה את {a} – {b}",
   "kept {n} tickets":"שמר/ה {n} כרטיסים", "drew new tickets":"לקח/ה כרטיסים חדשים", "passed":"דילג/ה",
@@ -382,9 +418,16 @@ const HE = {
   "No tickets left":"לא נשארו כרטיסים", "You still have a move available":"עדיין יש לך מהלך אפשרי",
   "Waiting for everyone to choose tickets":"ממתינים שכולם יבחרו כרטיסים",
   // game over, leaving, bots
-  "Play again with the same players, or go back to the welcome page?":"לשחק שוב עם אותם שחקנים, או לחזור לדף הפתיחה?",
   "🔁 Rematch":"🔁 משחק חוזר", "🔁 Join the rematch":"🔁 הצטרפות למשחק החוזר", "🏠 Back to the welcome page":"🏠 חזרה לדף הפתיחה",
   "A rematch is waiting for you!":"משחק חוזר מחכה לכם!", "The game is not over yet":"המשחק עוד לא נגמר",
+  // the results board
+  "Results":"תוצאות", "You win!":"ניצחת!", "Score":"ניקוד", "Statistics":"סטטיסטיקה", "Tickets and routes":"כרטיסים ונתיבים",
+  "View map":"צפייה במפה", "{routes} routes claimed · {done} of {all} tickets completed":"{routes} נתיבים נתפסו · {done} מתוך {all} כרטיסים הושלמו",
+  "Routes claimed":"נתיבים שנתפסו", "Barrels claimed":"חביות שנתפסו", "Longest route":"הנתיב הארוך ביותר", "Longest path":"הדרך הארוכה",
+  "Tickets completed":"כרטיסים שהושלמו", "Tickets missed":"כרטיסים שפוספסו", "Points from tickets":"נקודות מכרטיסים",
+  "Points lost on tickets":"נקודות שאבדו בכרטיסים", "Turns":"תורות", "Cards from the deck":"קלפים מהחפיסה",
+  "Face-up cards taken":"קלפים גלויים שנלקחו", "…of them wild":"…מהם ג'וקרים", "Ticket draws":"משיכות כרטיסים",
+  "Turns passed":"תורות שדולגו", "Planes left":"מטוסים שנשארו", "Cards left in hand":"קלפים שנשארו ביד", "3D map":"מפה בתלת־ממד",
   "⚠ {name} left the game. Waiting for them to come back: ":"⚠ {name} יצא/ה מהמשחק. ממתינים שיחזור/תחזור: ",
   "🤖 {name} left: a bot plays for them until they come back.":"🤖 {name} יצא/ה: בוט משחק במקומם עד שיחזרו.",
   "Left":"יצא/ה", "A bot plays for now":"בוט משחק בינתיים", "Removed: a bot plays":"הוצא/ה: בוט משחק",
@@ -680,8 +723,10 @@ for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => star
 // ---------------- the game
 const PLAYER_COLORS = ["#ff5fa2","#00d1c1","#ff8a3d","#a98bff","#a6e22e"];
 // Looks the player can change.
-const MAP_STYLES = {classic:{name:"Classic", sea:"#a9d1e3", land:c => c}, lagoon:{name:"Lagoon", sea:"#2aa9c4", land:c => c}, ocean:{name:"Ocean", sea:"#4d93b8", land:c => c}, night:{name:"Night", sea:"#16233c", land:c => shade(c, -.38)},
-  paper:{name:"Old paper", sea:"#b9a67d", land:c => shade(c, .18)}};
+// cliff: the colour of the land's edge on the 3D map
+const MAP_STYLES = {classic:{name:"Classic", sea:"#a9d1e3", land:c => c, cliff:"#c4a67c"}, lagoon:{name:"Lagoon", sea:"#2aa9c4", land:c => c, cliff:"#c4a67c"},
+  ocean:{name:"Ocean", sea:"#4d93b8", land:c => c, cliff:"#c4a67c"}, night:{name:"Night", sea:"#16233c", land:c => shade(c, -.38), cliff:"#6a5a44"},
+  paper:{name:"Old paper", sea:"#b9a67d", land:c => shade(c, .18), cliff:"#8f7350"}};
 const TABLES = {sunset:["Sunset", "#251a4a", "#33285e", "#66559c", "#12707f"],
   navy:["Navy", "#0f1b2d", "#18283f", "#2b4163"], green:["Green felt", "#0f2a1f", "#17402f", "#2d664c"],
   wood:["Wood", "#2a1a0f", "#41291a", "#6b4a30"], charcoal:["Charcoal", "#131416", "#222428", "#3b3f46"]};
@@ -835,12 +880,23 @@ try { Object.assign(layout, JSON.parse(store.get("oiltofly-layout3")) || {}); } 
 const saveLayout = () => store.set("oiltofly-layout3", JSON.stringify(layout));
 const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 let dragging = false;
+
+// The map seen at an angle (Settings: 3D map), like a board on a table: the ground (sea, land, names) is squashed to
+// tilt of its height, the land stands depth map pixels above the sea on cliffs, and barrels, signs and ships stand
+// upright. A stronger tilt would push some name signs into each other (London and Paris on the Europe map).
+const LOOK_3D = {tilt:.85, depth:26}, LOOK_FLAT = {tilt:1, depth:0};
+const look = () => settings.board3d ? LOOK_3D : LOOK_FLAT;
+// The map's size as seen, in map pixels: squashed by the tilt, with room for the cliffs along its bottom edge.
+const mapSize = () => { const {tilt, depth} = look(); return [map.size[0], map.size[1] * tilt + depth]; };
+
 function applyLayout() {
   const g = document.querySelector(".game");
   if (!g) return;
   g.style.setProperty("--side", layout.side + "px");
-  // As tall as the whole map needs to fill the width (but not much taller than the screen); the page scrolls down to the hand.
-  const room = Math.max(300, g.clientWidth - layout.side - 12), whole = map ? room * map.size[1] / map.size[0] : 600;
+  // As tall as the whole map needs to fill the width, plus the strip under it (but not much taller than the screen);
+  // the page scrolls down to the hand.
+  const [W, H] = map ? mapSize() : [1, 1], strip = document.querySelector(".mapbar")?.offsetHeight || 0;
+  const room = Math.max(300, g.clientWidth - layout.side - 12), whole = map ? room * H / W + strip : 600;
   g.style.setProperty("--maph", (layout.map || clamp(whole, 440, Math.max(560, innerHeight + 40))) + "px");
 }
 // Follow the mouse until it is released (listening on the window, because the dragged thing may move in the page).
@@ -893,19 +949,19 @@ const mapSvg = () => document.querySelector(".mapwrap > svg");
 
 // How many map units one screen pixel covers. k = 1 shows exactly the whole map.
 function mapView(svg) {
-  const [W, H] = map.size, width = svg.clientWidth || 1, height = svg.clientHeight || 1;
+  const [W, H] = mapSize(), width = svg.clientWidth || 1, height = svg.clientHeight || 1;
   return {W, H, width, height, units:Math.max(W / width, H / height) / zoom.k};
 }
 
 function applyZoom() {
   const svg = mapSvg();
   if (!svg) return;
-  const [W, H] = map.size, width = svg.clientWidth || 1, phone = innerWidth <= 900;
+  const [W, H] = mapSize(), width = svg.clientWidth || 1, phone = innerWidth <= 900;
   const natural = width * H / W;
   if (phone) { mapHeight = Math.round(Math.max(natural, Math.min(natural * 3.2, innerHeight * .55))); svg.style.height = mapHeight + "px"; }
   else { svg.style.height = ""; mapHeight = svg.clientHeight; }   // desktop: the map fills the space the layout gives it
-  const key = `${game.id}:${game.map}`;
-  if (zoomFor !== key) {   // new map: phones start closer so the pieces are readable
+  const key = `${game.id}:${game.map}:${look().tilt}`;
+  if (zoomFor !== key) {   // new map (or 3D turned on or off): phones start closer so the pieces are readable
     zoomFor = key;
     const fit = Math.min(svg.clientWidth / W, svg.clientHeight / H);   // screen pixels per map unit
     zoom = {cx:W / 2, cy:H / 2, k:phone ? Math.min(Math.max(1, .55 / fit), MAX_ZOOM) : 1};
@@ -938,27 +994,31 @@ const pinch = () => {
   return {x:(a.x + b.x) / 2, y:(a.y + b.y) / 2, d:Math.hypot(a.x - b.x, a.y - b.y)};
 };
 
-function zoomableMap(board) {
+// The zoom buttons sit on the map's corner (under the map's strip on phones).
+function zoomButtons() {
   const button = (label, name, fn) => el("button", {type:"button", "aria-label":name, title:name, onclick:fn}, label);
+  return el("div", {class:"zoombar"},
+    button("+", t("Zoom in"), () => zoomAt(1.4)), button("\u2212", t("Zoom out"), () => zoomAt(1 / 1.4)),
+    button("\u2922", t("Show whole map"), () => { const [W, H] = mapSize(); zoom = {cx:W / 2, cy:H / 2, k:1}; applyZoom(); }));
+}
+
+function zoomableMap(board) {
   const svg = drawMap(board);
   if (mapHeight) svg.style.height = mapHeight + "px";   // keeps the page from jumping on redraw
-  const wrap = el("div", {class:"mapwrap"}, svg,
-    el("div", {class:"zoombar"},
-      button("+", t("Zoom in"), () => zoomAt(1.4)), button("\u2212", t("Zoom out"), () => zoomAt(1 / 1.4)),
-      button("\u2922", t("Show whole map"), () => { zoom = {cx:map.size[0] / 2, cy:map.size[1] / 2, k:1}; applyZoom(); })));
+  const wrap = el("div", {class:"mapwrap"}, svg);
   wrap.addEventListener("wheel", e => {
     e.preventDefault();
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
     zoomAt(Math.exp(-pixels * .0018), e.clientX, e.clientY);
   }, {passive:false});
   wrap.addEventListener("pointerdown", e => {
-    if (e.target.closest(".zoombar") || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     if (!touches.size) dragged = false;
     touches.set(e.pointerId, {x:e.clientX, y:e.clientY, startX:e.clientX, startY:e.clientY});
     lastTouch = touches.size === 2 ? pinch() : null;
   });
   // A drag or pinch must not also select the route under the finger.
-  wrap.addEventListener("click", e => { if (dragged && !e.target.closest(".zoombar")) { e.stopPropagation(); dragged = false; } }, true);
+  wrap.addEventListener("click", e => { if (dragged) { e.stopPropagation(); dragged = false; } }, true);
   return wrap;
 }
 
@@ -1220,7 +1280,7 @@ function openSettings() {
     el("h3", {}, t("Looks")),
     el("div", {class:"setting"}, el("span", {}, t("Map style")), buttons("mapStyle", Object.entries(MAP_STYLES).map(([k, v]) => [k, t(v.name)]))),
     el("div", {class:"setting"}, el("span", {}, t("Table color")), buttons("table", Object.entries(TABLES).map(([k, v]) => [k, t(v[0])]))),
-    row("Continent names on the map", check("areaNames")), row("Animations", check("animations")),
+    row("3D map", check("board3d")), row("Continent names on the map", check("areaNames")), row("Animations", check("animations")),
     el("h3", {}, t("Layout")), el("button", {type:"button", onclick:resetLayout}, t("Reset layout")),
     el("h3", {}, t("Turn alert")), row("Banner and flashing tab when it's your turn", check("turnAlert")), notifyRow(),
     el("h3", {}, t("Sound")),
@@ -1303,7 +1363,13 @@ function announce() {
   if (mine && (current !== seenCurrent || othersMoved)) { play("yourturn", .4); turnAlert(); }
   else if (!mine) stopAlert();
   if (seenPhase !== null && current !== null && current !== seenCurrent && !mine) play("switch", .4);
-  if (board.phase === "finished" && seenPhase && seenPhase !== "finished") { play("win", 1.2); setTimeout(gameOverDialog, 1800); }
+  // The results board: a moment after the game ends, or right away when you open a finished game.
+  if (board.phase === "finished" && seenPhase !== "finished") {
+    const id = game.id;
+    resultsTab = "score";
+    if (seenPhase) { play("win", 1.2); setTimeout(() => { if (game?.id === id && gameId === id) openResults(); }, 1800); }
+    else openResults();
+  }
   seenMove = newest; seenTurn = mine; seenPhase = board.phase; seenCurrent = current;
 }
 function toast(text, mark = "\ud83c\udfab") {
@@ -1354,47 +1420,6 @@ function notifyRow() {
     state === "default" ? el("button", {type:"button", onclick:askNotify}, t("Allow notifications")) : null);
 }
 
-const openSums = new Set();   // which breakdowns the player has opened
-function breakdown(board, r) {
-  if (!r.claimed) return null;   // games finished before this version
-  const line = (label, value, cls = "") => el("div", {class:"line " + cls}, el("span", {}, label), el("b", {dir:"ltr"}, value));
-  const signed = n => (n < 0 ? "\u2212" : "+") + Math.abs(n);
-  const lengths = [...new Set(r.claimed.map(c => c[2]))].sort((a, b) => a - b);
-  const key = `${game.id}:${r.player_id}`;
-  return el("details", {class:"sum", open:openSums.has(key), ontoggle:e => e.target.open ? openSums.add(key) : openSums.delete(key)},
-    el("summary", {}, t("How the points add up")),
-    line(t("Routes"), signed(r.route_points), "head"),
-    lengths.flatMap(n => {
-      const same = r.claimed.filter(c => c[2] === n);
-      return [line(t("{n} barrels: {count} \u00d7 {points} points", {n, count:same.length, points:same[0][3]}), signed(same.length * same[0][3])),
-        ...same.map(([a, b]) => el("div", {class:"which"}, `${nm(a)} \u2013 ${nm(b)}`))];
-    }),
-    line(t("Tickets"), signed(r.ticket_points), "head"),
-    board.revealed[r.player_id].map(trip => line(`${trip.done ? "\u2714" : "\u2716"} ${nm(trip.a)} \u2013 ${nm(trip.b)}`, signed(trip.done ? trip.points : -trip.points))),
-    line(t("Longest path bonus"), signed(r.bonus), "head"),
-    line(t("Total"), String(r.total), "all"));
-}
-
-// Final scores, drawn like the player cards, with every ticket each player took.
-function scoreboard(board) {
-  return el("div", {class:"players", id:"results"}, board.results.map((r, place) => {
-    const p = game.players.find(x => x.player_id === r.player_id), won = game.winner_id === r.player_id;
-    const stat = (name, value, label) => el("div", {class:"stat"}, icon(name), el("b", {}, String(value)), el("small", {}, t(label)));
-    return el("article", {class:"player result" + (won ? " first" : ""), style:`--p:${colorOf(p)}`, "data-pid":p.player_id},
-      won ? el("span", {class:"badge"}, "\ud83c\udfc6 " + t("WINNER")) : null,
-      el("div", {class:"head"}, el("div", {class:"avatar"}, face(p)),
-        el("div", {}, el("div", {class:"name"}, `${place + 1}. ${displayName(p)}` + (p.player_id === me.id ? t(" (you)") : "")),
-          p.country ? el("div", {class:"muted"}, p.country) : null)),
-      el("strong", {class:"total"}, String(r.total), el("small", {}, t("total points"))),
-      el("div", {class:"stats"}, stat("plane", r.route_points, "routes"), stat("ticket", r.ticket_points, "tickets"),
-        stat("cards", r.longest, "longest path"), stat("star", r.bonus, "bonus")),
-      el("div", {class:"trips"}, board.revealed[r.player_id].map(trip =>
-        el("div", {class:trip.done ? "ok" : "no"}, el("span", {}, `${trip.done ? "\u2714" : "\u2716"} ${nm(trip.a)} – ${nm(trip.b)}`),
-          el("b", {dir:"ltr"}, `${trip.done ? "+" : "\u2212"}${trip.points}`)))),
-      breakdown(board, r));
-  }));
-}
-
 // One upright oil barrel, centred on (x, y).
 function barrel(x, y, fill, edge, mark, size = 1) {
   return el("svg:g", {class:"barrel", transform:`translate(${x} ${y}) scale(${size})`},
@@ -1414,10 +1439,16 @@ function smooth(points) {
 }
 
 // A real map: soft coloured countries with dashed borders, shallow water along the coasts and a firm coastline.
-function drawLand(m, thin = false) {
-  return el("svg:g", {class:"land", "stroke-linejoin":"round"},
-    thin ? null : [el("svg:path", {d:m.coast, fill:"none", stroke:"#fff", "stroke-width":34, opacity:.22}),
-      el("svg:path", {d:m.coast, fill:"none", stroke:"#fff", "stroke-width":16, opacity:.25})],
+// lift (3D map): the land stands this high above the sea. The coastline's shape filled again lower down, a darker band
+// each time, shows as a cliff wherever the coast faces the viewer; the shallow water lies at its foot.
+function drawLand(m, thin = false, lift = 0) {
+  const shallow = thin ? null : el("svg:g", {transform:lift ? `translate(0 ${lift})` : null},
+    el("svg:path", {d:m.coast, fill:"none", stroke:"#fff", "stroke-width":34, opacity:.22}),
+    el("svg:path", {d:m.coast, fill:"none", stroke:"#fff", "stroke-width":16, opacity:.25}));
+  const rock = mapStyle().cliff;
+  const cliff = lift ? [[1, shade(rock, -.38)], [2 / 3, shade(rock, -.2)], [1 / 3, rock]].map(([down, fill], i) =>
+    el("svg:path", {d:m.coast, fill, transform:`translate(0 ${lift * down})`, ...(i ? {} : {stroke:shade(rock, -.6), "stroke-width":2})})) : null;
+  return el("svg:g", {class:"land", "stroke-linejoin":"round"}, shallow, cliff,
     m.land.map(([color, d]) => el("svg:path", {d, fill:mapStyle().land(color), stroke:thin ? "none" : "#a08f78", "stroke-width":1.6, "stroke-dasharray":"7 4"})),
     el("svg:path", {d:m.coast, fill:"none", stroke:"#5b4a36", "stroke-width":thin ? 10 : 2.6}));
 }
@@ -1463,28 +1494,39 @@ function drum(x, y, color, mark, edge) {
 const DOUBLE_FROM = 4;
 const closedLane = (board, r) => r.twin !== undefined && board.owners[r.id] === undefined && board.owners[r.twin] !== undefined
   && (game.players.length < DOUBLE_FROM || board.owners[r.twin] === me.id);
+// A route comes in parts that drawMap layers: its pipeline (on the ground, under every barrel), the barrels' shadows,
+// and its barrels (among all the others, nearer ones in front, which matters on the 3D map). Both the pipeline and the
+// barrels are clickable and light up together.
 function drawRoute(r, board) {
   const owner = board.owners[r.id], taken = owner !== undefined, chosen = picked === r.id;
   const shut = closedLane(board, r);
   const wild = r.color === "any";
-  const g = el("svg:g", {class:"route" + (chosen ? " chosen" : "") + (shut ? " shut" : ""), "data-id":r.id, onclick: () => { picked = r.id; render(); }},
+  const {tilt} = look(), seen = ([x, y]) => [x, y * tilt];
+  const part = () => el("svg:g", {class:"route" + (chosen ? " chosen" : "") + (shut ? " shut" : ""), "data-id":r.id,
+      onclick:() => { picked = r.id; render(); }, onpointerenter:() => hoverRoute(r.id, true), onpointerleave:() => hoverRoute(r.id, false)},
     el("svg:title", {}, t(r.length > 1 ? "{a} – {b}: {n} barrels, {color}" : "{a} – {b}: 1 barrel, {color}", {a:nm(r.a), b:nm(r.b), n:r.length, color:t(wild ? "any one color" : r.color)})));
   const color = taken ? seatColor(owner) : wild ? ANY_DRUM : FUEL[r.color];
   const mark = taken ? "✈" : wild ? "?" : null;
   const stroke = (d, color, width, extra = {}) =>
     el("svg:path", {d, fill:"none", stroke:color, "stroke-width":width, "stroke-linecap":"round", ...extra});
   // A thick pipeline in the route's color, with a dashed flight line down the middle.
+  const pipe = part();
   for (const line of r.lines) {
-    const curve = smooth(line);
-    g.append(stroke(curve, "transparent", 30 + GROW));
-    if (chosen) g.append(stroke(curve, "#fff", 26 + GROW, {opacity:.9}), stroke(curve, "#ff7a00", 20 + GROW));
-    g.append(stroke(curve, "#2b1d0e", (taken ? 17 : 13) + GROW), stroke(curve, color, (taken ? 12 : 8) + GROW),
+    const curve = smooth(line.map(seen));
+    pipe.append(stroke(curve, "transparent", 30 + GROW));
+    if (chosen) pipe.append(stroke(curve, "#fff", 26 + GROW, {opacity:.9}), stroke(curve, "#ff7a00", 20 + GROW));
+    pipe.append(stroke(curve, "#2b1d0e", (taken ? 17 : 13) + GROW), stroke(curve, color, (taken ? 12 : 8) + GROW),
       stroke(curve, "#fff", 2, {"stroke-dasharray":"3 11", opacity:.85}));
   }
-  for (const [x, y] of r.spots) g.append(el("svg:ellipse", {cx:x + 2, cy:y + 13 * DRUM, rx:13 * DRUM, ry:5 * DRUM, fill:"#000", opacity:.28}));
-  for (const [x, y] of r.spots) g.append(drum(x, y, color, mark, chosen || taken ? "#fff" : "#1b1208"));
-  return g;
+  const spots = r.spots.map(seen).sort((a, b) => a[1] - b[1]);   // the farthest first
+  const shadows = spots.map(([x, y]) => el("svg:ellipse", {cx:x + 2, cy:y + 13 * DRUM, rx:13 * DRUM, ry:5 * DRUM, fill:"#000", opacity:.28}));
+  const barrels = part();
+  barrels.append(...spots.map(([x, y]) => drum(x, y, color, mark, chosen || taken ? "#fff" : "#1b1208")));
+  // how far back the barrels stand: the chosen route's always come last, on top
+  const far = chosen ? Infinity : spots.reduce((sum, [, y]) => sum + y, 0) / spots.length;
+  return {pipe, shadows, barrels, far};
 }
+const hoverRoute = (id, on) => document.querySelectorAll(`.route[data-id="${id}"]`).forEach(g => g.classList.toggle("hover", on));
 
 // Text that shrinks only if it would stick out of its sign.
 const ruler = document.createElement("canvas").getContext("2d");
@@ -1495,8 +1537,11 @@ function fitted(text, size, room, props) {
 }
 
 // A road sign: country on a colored top band, city underneath. Gold = on one of my tickets.
+// (x, y) is the city as seen; on the 3D map its dot is a round token lying on the ground, its edge showing below it.
 function citySign(name, [x, y], mine) {
-  const [lx, ly, room] = map.labels[name];
+  const {tilt, depth} = look(), [lx, groundY, room] = map.labels[name], ly = groundY * tilt;
+  const token = (r, props, dy = 0) => el("svg:ellipse", {cx:x, cy:y + dy, rx:r, ry:r * tilt, ...props});
+  const flat = kids => el("svg:g", {transform:depth ? `scale(1 ${tilt})` : null}, kids);   // rings lying on the ground
   const width = room + 2 * GROW, tall = 44 + 2 * GROW, band = 24 + GROW;
   const left = lx - width / 2, top = ly - tall / 2;
   const away = Math.hypot(x - Math.max(left, Math.min(x, left + width)), y - Math.max(top, Math.min(y, top + tall)));
@@ -1505,17 +1550,18 @@ function citySign(name, [x, y], mine) {
     // the glow keeps about the same size on screen at every zoom (see --px in applyZoom)
     el("svg:g", {transform:`translate(${lx} ${ly})`}, el("svg:g", {class:"glow-sign"},
       el("svg:rect", {class:"halo", x:-width / 2 - 12, y:-34, width:width + 24, height:68, rx:20, fill:"#ffe14a", filter:"url(#glow)"}))),
-    el("svg:g", {transform:`translate(${x} ${y})`}, el("svg:g", {class:"glow-dot"},
+    el("svg:g", {transform:`translate(${x} ${y})`}, el("svg:g", {class:"glow-dot"}, flat([
       el("svg:circle", {class:"halo", r:36, fill:"#ffe14a", filter:"url(#glow)"}),
       el("svg:g", {class:"halo ripple"}, el("svg:circle", {r:16, fill:"none", stroke:"#2b1d0e", "stroke-width":8}),
-        el("svg:circle", {r:16, fill:"none", stroke:"#fff", "stroke-width":4})))),
+        el("svg:circle", {r:16, fill:"none", stroke:"#fff", "stroke-width":4}))]))),
     away > 20 ? [el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#2b1d0e", "stroke-width":6, "stroke-linecap":"round"}),
       el("svg:line", {x1:x, y1:y, x2:lx, y2:ly, stroke:"#ffe9a8", "stroke-width":2.5})] : null,
-    mine ? el("svg:g", {transform:`translate(${x} ${y})`},
-      el("svg:circle", {class:"wanted-ring", r:12 + GROW, fill:"none", stroke:"#ff9d00", "stroke-width":3.5})) : null,
-    el("svg:circle", {cx:x, cy:y, r:11 + GROW, fill:"#fff", stroke:"#2b1d0e", "stroke-width":3}),
-    el("svg:circle", {cx:x, cy:y, r:6 + GROW / 2, fill:mine ? "#ff9d00" : "#e23b2e"}),
-    el("svg:circle", {cx:x - 2, cy:y - 2, r:2, fill:"#fff", opacity:.8}),
+    mine ? el("svg:g", {transform:`translate(${x} ${y})`}, flat(
+      el("svg:circle", {class:"wanted-ring", r:12 + GROW, fill:"none", stroke:"#ff9d00", "stroke-width":3.5}))) : null,
+    depth ? token(11 + GROW, {fill:"#b9b0a0", stroke:"#2b1d0e", "stroke-width":3}, 4) : null,
+    token(11 + GROW, {fill:"#fff", stroke:"#2b1d0e", "stroke-width":3}),
+    token(6 + GROW / 2, {fill:mine ? "#ff9d00" : "#e23b2e"}),
+    el("svg:circle", {cx:x - 2, cy:y - 2 * tilt, r:2, fill:"#fff", opacity:.8}),
     rect({y:top + 4, fill:"#000", opacity:.3}),
     rect({fill:mine ? "#ffe58a" : "#fffaf0"}),
     el("svg:path", {d:`M${left} ${top + band}v-${band - 10}a10 10 0 0 1 10 -10h${width - 20}a10 10 0 0 1 10 10v${band - 10}z`, fill:mine ? "#e06a00" : "#22365c"}),
@@ -1542,21 +1588,26 @@ const wavePaint = () => el("svg:pattern", {id:"waves", width:130, height:84, pat
     el("svg:path", {d, fill:"none", stroke:"#fff", "stroke-width":3, "stroke-linecap":"round", opacity:.28})));
 
 function drawMap(board) {
-  const [W, H] = map.size;
+  const [W, H] = mapSize(), {tilt, depth} = look(), seen = ([x, y]) => [x, y * tilt];
   const svg = el("svg:svg", {viewBox:`0 0 ${W} ${H}`, style:`background:${mapStyle().sea}`, role:"img", "aria-label":t("Route map")},
     el("svg:defs", {}, wavePaint(), el("svg:filter", {id:"glow", x:"-60%", y:"-60%", width:"220%", height:"220%"},
       el("svg:feGaussianBlur", {stdDeviation:9, result:"soft"}),   // twice over: a brighter glow
       el("svg:feMerge", {}, el("svg:feMergeNode", {in:"soft"}), el("svg:feMergeNode", {in:"soft"})))),
     drumPaints([...Object.entries(FUEL).filter(([k]) => k !== "any").map(([, c]) => c), ANY_DRUM, ...PLAYER_COLORS, ...(game?.players || []).map(colorOf)]),
-    el("svg:rect", {x:-5 * W, y:-5 * H, width:11 * W, height:11 * H, fill:mapStyle().sea}),
-    el("svg:rect", {x:-5 * W, y:-5 * H, width:11 * W, height:11 * H, fill:"url(#waves)"}),
-    drawLand(map),
-    (settings.areaNames ? map.areas : []).map(([name, x, y]) => el("svg:text", {x, y, "text-anchor":"middle", fill:"#6d6a64", opacity:.55, "font-size":34, "font-weight":900, "letter-spacing":hebrew() ? 0 : 5, "pointer-events":"none"}, nm(name))));
+    // the ground: sea, land and continent names, squashed by the tilt on the 3D map
+    el("svg:g", {transform:depth ? `scale(1 ${tilt})` : null},
+      el("svg:rect", {x:-5 * W, y:-5 * map.size[1], width:11 * W, height:11 * map.size[1], fill:mapStyle().sea}),
+      el("svg:rect", {x:-5 * W, y:-5 * map.size[1], width:11 * W, height:11 * map.size[1], fill:"url(#waves)"}),
+      drawLand(map, false, depth / tilt),
+      (settings.areaNames ? map.areas : []).map(([name, x, y]) => el("svg:text", {x, y, "text-anchor":"middle", fill:"#6d6a64", opacity:.55, "font-size":34, "font-weight":900, "letter-spacing":hebrew() ? 0 : 5, "pointer-events":"none"}, nm(name)))));
   const wanted = new Set(board.me.tickets.concat(board.me.offer).flatMap(t => [t.a, t.b]));
-  svg.append(...map.ships.map(ship));
-  for (const r of map.routes) if (picked !== r.id) svg.append(drawRoute(r, board));
-  if (map.routes[picked]) svg.append(drawRoute(map.routes[picked], board));
-  for (const [name, at] of Object.entries(map.cities)) svg.append(citySign(name, at, wanted.has(name)));
+  svg.append(...map.ships.map(([x, y], i) => ship([x, y * tilt + depth], i)));   // ships float at sea level, below the land
+  // Every pipeline, then every shadow, then the barrels from the farthest to the nearest; the chosen route's on top.
+  const routes = map.routes.map(r => drawRoute(r, board));
+  const order = [...routes.filter((_, id) => id !== picked), ...(routes[picked] ? [routes[picked]] : [])];
+  svg.append(el("svg:g", {}, order.map(r => r.pipe)), el("svg:g", {"pointer-events":"none"}, order.map(r => r.shadows)),
+    el("svg:g", {}, [...order].sort((a, b) => a.far - b.far).map(r => r.barrels)));
+  for (const [name, at] of Object.entries(map.cities)) svg.append(citySign(name, seen(at), wanted.has(name)));
   return svg;
 }
 // ---------------- people: names, colours, pictures, bots
@@ -1603,15 +1654,148 @@ function kickPlayer(p) {
   act(() => api(`/games/${game.id}/kick`, {player_id:p.player_id}))();
 }
 
-// ---------------- game over: rematch or back to the welcome page
+// ---------------- game over: the results board, then a rematch or back to the welcome page
 const rematch = act(async () => { dialog.close(); const again = await api(`/games/${game.id}/rematch`, {}); openGame(again.id); });
+const rematchButton = (props = {}) => el("button", {onclick:rematch, ...props}, game.rematch_id ? t("🔁 Join the rematch") : t("🔁 Rematch"));
 const endButtons = () => el("div", {class:"row end"},
-  el("button", {class:"primary", onclick:rematch}, game.rematch_id ? t("🔁 Join the rematch") : t("🔁 Rematch")),
+  el("button", {onclick:() => dialog.close()}, "🗺️ " + t("View map")), rematchButton({class:"primary"}),
   el("button", {onclick:() => { dialog.close(); go("home"); }}, t("🏠 Back to the welcome page")));
-function gameOverDialog() {
-  dialog.dataset.kind = "end";
-  showDialog("GAME OVER", el("p", {class:"have"}, game.winner_id ? t("{name} wins!", {name:nameOf(game.winner_id)}) : t("It's a tie!")),
-    el("p", {class:"muted"}, t("Play again with the same players, or go back to the welcome page?")), endButtons());
+
+// Like the end of a board game: the winner in their colour, then tabs with the score, statistics, and every ticket
+// and route. The strip under the map opens it again.
+let resultsTab = "score";
+const pastMoves = {id:null, moves:null};   // a finished game's moves, counted for the statistics
+function openResults() {
+  const board = game.board;
+  if (!board?.results) return;
+  const again = dialog.open && dialog.dataset.kind === "end" && dialog.dataset.tab === resultsTab;   // a refresh keeps the scroll
+  const scroll = again ? dialog.querySelector(".over-body")?.scrollTop ?? 0 : 0;
+  dialog.dataset.kind = "end"; dialog.dataset.tab = resultsTab;
+  if (pastMoves.id !== game.id) loadPastMoves();
+  const winner = playerOf(game.winner_id), trips = Object.values(board.revealed).flat();
+  const title = !winner ? "🤝 " + t("It's a tie!") : winner.player_id === me.id ? "🏆 " + t("You win!")
+    : "👑 " + t("{name} wins!", {name:displayName(winner)});
+  const tabs = {score:["🏆", "Score", scoreTable], stats:["📊", "Statistics", statsTable], trips:["🎫", "Tickets and routes", tripsList]};
+  showDialog("GAME OVER",
+    el("div", {class:"over-hero", style:winner ? `--pc:${colorOf(winner)}` : null}, el("h2", {}, title),
+      el("p", {}, t("{routes} routes claimed · {done} of {all} tickets completed",
+        {routes:Object.keys(board.owners).length, done:trips.filter(trip => trip.done).length, all:trips.length}))),
+    el("div", {class:"tabs", role:"tablist"}, Object.entries(tabs).map(([id, [mark, label]]) => el("button", {type:"button", role:"tab",
+      class:id === resultsTab ? "sel" : null, "aria-selected":String(id === resultsTab), onclick:() => { resultsTab = id; openResults(); }}, `${mark} ${t(label)}`))),
+    el("div", {class:"over-body", role:"tabpanel"}, tabs[resultsTab][2](board)),
+    endButtons());
+  dialog.querySelector(".over-body").scrollTop = scroll;
+}
+async function loadPastMoves() {
+  const id = pastMoves.id = game.id;
+  pastMoves.moves = null;
+  try {
+    const moves = await api(`/games/${id}/moves`);
+    if (pastMoves.id !== id) return;
+    pastMoves.moves = moves;
+    if (dialog.open && dialog.dataset.kind === "end" && game?.id === id) openResults();
+  } catch { if (pastMoves.id === id) pastMoves.id = null; }   // asked again the next time the board opens
+}
+// What each player did, counted from the game's moves. A turn is one or more moves in a row by the same player;
+// keeping tickets is part of drawing them (or of the start of the game).
+function tally(moves) {
+  const out = {};
+  let last = null;
+  for (const {player_id:pid, description:text} of moves) {
+    if (text.startsWith("kept ")) continue;
+    const did = out[pid] ??= {turns:0, deck:0, market:0, wild:0, tickets:0, passes:0};
+    if (pid !== last) did.turns++;
+    last = pid;
+    if (text.startsWith("drew from the deck")) did.deck++;
+    else if (text.startsWith("took a ")) { did.market++; if (text.startsWith("took a wild")) did.wild++; }
+    else if (text.startsWith("drew new tickets")) did.tickets++;
+    else if (text === "passed") did.passes++;
+  }
+  return out;
+}
+// A player's picture in their colour, and their name.
+const person = p => el("span", {class:"person"}, el("span", {class:"avatar", style:`--p:${colorOf(p)}`}, face(p)),
+  el("span", {}, displayName(p), p.player_id === me.id ? el("em", {}, t(" (you)")) : null));
+
+function scoreTable(board) {
+  const signed = n => (n < 0 ? "−" : "") + Math.abs(n);
+  const same = (a, b) => a.total === b.total && a.completed === b.completed && a.longest === b.longest;
+  const cols = [["route_points", "✈️", "Routes"], ["ticket_points", "🎫", "Tickets"], ["bonus", "🧭", "Longest path bonus"]];
+  return el("div", {class:"table-scroll"}, el("table", {class:"score-table"},
+    el("thead", {}, el("tr", {}, el("th", {}), el("th", {class:"name"}, t("Player")),
+      cols.map(([, mark, label]) => el("th", {title:t(label)}, el("span", {class:"th-icon"}, mark), el("small", {}, t(label)))),
+      el("th", {}, t("Total")))),
+    el("tbody", {}, board.results.map(r => {
+      const p = playerOf(r.player_id), won = game.winner_id === r.player_id;
+      const place = board.results.findIndex(x => same(x, r)) + 1;   // a draw shares the place
+      return el("tr", {class:won ? "winner" : null, style:`--pc:${colorOf(p)}`},
+        el("td", {class:"rank"}, won ? "👑" : String(place)),
+        el("td", {class:"name"}, person(p)),
+        cols.map(([key]) => el("td", {class:r[key] ? null : "zero", dir:"ltr"}, signed(r[key]))),
+        el("td", {class:"total", dir:"ltr"}, signed(r.total)));
+    }))));
+}
+
+function statsTable(board) {
+  const did = pastMoves.id === game.id && pastMoves.moves ? tally(pastMoves.moves) : null;
+  const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
+  const people = board.results.map(r => ({r, p:playerOf(r.player_id), trips:board.revealed[r.player_id] || [], claimed:r.claimed || [],
+    left:board.stats[r.player_id] || {}, did:did?.[r.player_id] || {}}));
+  // [mark, label, value, which value stands out (the most, the fewest or none), counted from the moves]
+  const rows = [
+    ["✈️", "Routes claimed", x => x.claimed.length, "most"],
+    ["🛢️", "Barrels claimed", x => sum(x.claimed, c => c[2]), "most"],
+    ["📏", "Longest route", x => Math.max(0, ...x.claimed.map(c => c[2])), "most"],
+    ["🧭", "Longest path", x => x.r.longest, "most"],
+    ["✔️", "Tickets completed", x => x.trips.filter(trip => trip.done).length, "most"],
+    ["❌", "Tickets missed", x => x.trips.filter(trip => !trip.done).length, "fewest"],
+    ["➕", "Points from tickets", x => sum(x.trips.filter(trip => trip.done), trip => trip.points), "most"],
+    ["➖", "Points lost on tickets", x => sum(x.trips.filter(trip => !trip.done), trip => trip.points), "fewest"],
+    ["🔄", "Turns", x => x.did.turns, null, true],
+    ["🃏", "Cards from the deck", x => x.did.deck, null, true],
+    ["👀", "Face-up cards taken", x => x.did.market, null, true],
+    ["🌈", "…of them wild", x => x.did.wild, null, true],
+    ["🎫", "Ticket draws", x => x.did.tickets, null, true],
+    ["⏭️", "Turns passed", x => x.did.passes, null, true],
+    ["🛩️", "Planes left", x => x.left.planes, null],
+    ["🃏", "Cards left in hand", x => x.left.cards, null],
+  ];
+  const body = rows.map(([mark, label, value, best, counted]) => {
+    const values = people.map(x => counted && !did ? null : value(x) ?? 0);   // null: the moves are still loading
+    const top = best === "most" ? Math.max(...values) : best === "fewest" ? Math.min(...values) : null;
+    const stands = top !== null && values.some(v => v !== top) && (best === "fewest" || top > 0);
+    return el("tr", {}, el("th", {}, `${mark} ${t(label)}`),
+      values.map(v => el("td", {class:v === null ? "wait" : stands && v === top ? "best" : null}, v === null ? "…" : String(v))));
+  });
+  return el("div", {class:"table-scroll"}, el("table", {class:"stats-table"},
+    el("thead", {}, el("tr", {}, el("th", {}), people.map(x => el("th", {}, person(x.p))))), el("tbody", {}, body)));
+}
+
+function tripsList(board) {
+  return board.results.map(r => {
+    const p = playerOf(r.player_id);
+    return el("section", {class:"trips", style:`--pc:${colorOf(p)}`},
+      el("div", {class:"trips-head"}, person(p), el("b", {dir:"ltr"}, String(r.total))), pointLines(board, r));
+  });
+}
+// How a player's points add up: routes by length, every ticket, the longest path bonus.
+function pointLines(board, r) {
+  const line = (label, value, cls = "") => el("div", {class:"line " + cls}, el("span", {}, label), el("b", {dir:"ltr"}, value));
+  const signed = n => (n < 0 ? "−" : "+") + Math.abs(n);
+  const claimed = r.claimed || [];   // games finished before the routes were kept show only the sums
+  const lengths = [...new Set(claimed.map(c => c[2]))].sort((a, b) => a - b);
+  return el("div", {class:"sum"},
+    line(t("Routes"), signed(r.route_points), "head"),
+    lengths.flatMap(n => {
+      const same = claimed.filter(c => c[2] === n);
+      return [line(t("{n} barrels: {count} × {points} points", {n, count:same.length, points:same[0][3]}), signed(same.length * same[0][3])),
+        ...same.map(([a, b]) => el("div", {class:"which"}, `${nm(a)} – ${nm(b)}`))];
+    }),
+    line(t("Tickets"), signed(r.ticket_points), "head"),
+    (board.revealed[r.player_id] || []).map(trip => line(`${trip.done ? "✔" : "✖"} ${nm(trip.a)} – ${nm(trip.b)}`,
+      signed(trip.done ? trip.points : -trip.points), trip.done ? "ok" : "no")),
+    line(t("Longest path bonus"), signed(r.bonus), "head"),
+    line(t("Total"), String(r.total), "all"));
 }
 
 // ---------------- chat and emotes (everyone reads them; Premium players write them)
@@ -1680,15 +1864,19 @@ function render() {
 
   const stat = (name, value, label, title) => el("div", {class:"stat", title}, icon(name), el("b", {}, String(value)), el("small", {}, t(label)));
   const current = game.players.find(p => p.player_id === board.current_player_id);
-  const headline = board.phase === "finished" ? t("GAME OVER") : board.phase === "setup" ? t("GET READY")
+  const finished = board.phase === "finished";
+  const headline = finished ? t("GAME OVER") : board.phase === "setup" ? t("GET READY")
     : mine ? t("\u25b6 YOUR TURN") : t("{name}'S TURN", {name:displayName(current).toUpperCase()});
   const host = game.host_id === me.id;
-  const turnbar = el("section", {class:"turnbar", style:current ? `--p:${colorOf(current)}` : null},
-    el("div", {class:"banner"}, el("h2", {}, headline), el("p", {id:"status"}, status),
-      board.can_pass ? el("button", {onclick:() => move({type:"pass"})}, t("Pass")) : null,
-      board.phase === "finished" ? endButtons() : presenceNotes()),
-    board.phase === "finished" ? scoreboard(board) : el("div", {class:"players" + (current ? " has-active" : "")}, game.players.map(p => {
-      const s = board.stats[p.player_id], active = board.current_player_id === p.player_id;
+  // Whose turn it is: a thin strip along the bottom edge of the map, in their colour (the winner's at the end).
+  const lead = finished ? playerOf(game.winner_id) : current;
+  const mapbar = el("div", {class:"mapbar", style:lead ? `--p:${colorOf(lead)}` : null},
+    el("h2", {}, headline), el("p", {id:"status"}, status),
+    board.can_pass ? el("button", {onclick:() => move({type:"pass"})}, t("Pass")) : null,
+    finished ? [el("button", {class:"primary", onclick:openResults}, "\ud83c\udfc6 " + t("Results")), rematchButton()] : presenceNotes());
+  const turnbar = el("section", {class:"turnbar"},
+    el("div", {class:"players" + (current ? " has-active" : "")}, game.players.map(p => {
+      const s = board.stats[p.player_id], active = board.current_player_id === p.player_id, won = finished && game.winner_id === p.player_id;
       const gone = p.status === "left" ? el("span", {class:"gone"}, t("Left"), " · ", el("span", {"data-back":p.back_in}, `${backIn(p.back_in)}s`))
         : p.status === "away" || p.status === "kicked" ? el("span", {class:"gone bot"}, "🤖 " + t(p.status === "away" ? "A bot plays for now" : "Removed: a bot plays"))
         : null;
@@ -1697,7 +1885,7 @@ function render() {
         el("button", {class:"mini", title:t("Send a message"), "aria-label":t("Send a message"), onclick:() => openMessages(p.username)}, "✉"),
         host && game.status === "active" ? el("button", {class:"mini", title:t("Remove from the game"), "aria-label":t("Remove from the game"), onclick:() => kickPlayer(p)}, "✕") : null) : null;
       return el("article", {class:"player" + (active ? " active" : ""), style:`--p:${colorOf(p)}`, "data-pid":p.player_id, "aria-current":active ? "true" : null},
-        active ? el("span", {class:"badge"}, t("PLAYING NOW")) : null,
+        active ? el("span", {class:"badge"}, t("PLAYING NOW")) : won ? el("span", {class:"badge"}, "🏆 " + t("WINNER")) : null,
         el("div", {class:"head"}, el("div", {class:"avatar"}, face(p)),
           el("div", {}, el("div", {class:"name"}, displayName(p) + (p.player_id === me.id ? t(" (you)") : "")),
             p.country ? el("div", {class:"muted"}, p.country) : null, gone), tools),
@@ -1765,7 +1953,7 @@ function render() {
   const typing = document.activeElement?.id === "chatline" ? document.activeElement.selectionStart : null;
   const fill = names => names.map(n => side[n].length ? slot(n, ...side[n], grip()) : null);
   main.replaceChildren(el("div", {class:"game"}, turnbar,
-    el("div", {class:"left"}, slot("map", zoomableMap(board)), splitter("h"), slot("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand)))),
+    el("div", {class:"left"}, slot("map", zoomableMap(board), mapbar, zoomButtons()), splitter("h"), slot("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand)))),
     splitter("v"),
     el("div", {class:"col top"}, slot("route", ...slots.route), fill(top)),
     el("div", {class:"col bottom"}, fill(bottom))));
@@ -1776,7 +1964,10 @@ function render() {
   if (chat) chat.scrollTop = chat.scrollHeight;
   if (typing !== null) { const line = document.getElementById("chatline"); line?.focus(); line?.setSelectionRange(typing, typing); }
   popEmotes();
-  if (seenRematch !== null && game.rematch_id && game.rematch_id !== seenRematch) toast(t("A rematch is waiting for you!"), "\ud83d\udd01");
+  if (seenRematch !== null && game.rematch_id && game.rematch_id !== seenRematch) {
+    toast(t("A rematch is waiting for you!"), "\ud83d\udd01");
+    if (dialog.open && dialog.dataset.kind === "end") openResults();   // its button now joins the rematch
+  }
   seenRematch = game.rematch_id || 0;
 }
 
