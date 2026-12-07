@@ -37,7 +37,11 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - Maps look like a real atlas: real coastlines and country borders (gently stretched so the cities have room), soft country colours, blue sea with shallow water along the coasts. The routes are straight and clean on top. Names, barrels and lines keep clear gaps (checked by the tests). Other map colours can be picked in Settings.
 - Pointing at a ticket makes its two cities glow on the map; a click or tap keeps them glowing for 4 seconds.
   Only that player sees it.
-- Sounds: a soft tick when the turn passes to someone else, a cabin "ding-dong" when it is your turn.
+- Sounds: a soft tick when the turn passes to someone else, a cabin "ding-dong" when it is your turn (also when you
+  open a game that is waiting on you).
+- Turn alert (Settings, on by default): when it is your turn "Your turn!" pops up for a moment and phones buzz. If the
+  game is in a background tab, its title flashes "🔔 Your turn!" until you look, and a notification pops up once you
+  allow it in Settings (browsers allow notifications only on https, or on localhost).
 - Music: six tunes made by the browser (Calm skies, Night flight, Tailwind, Island hop, Jet stream, Desert wind).
   Pick one in Settings, or let them play one after another, about a minute each.
 - Leaderboard (on the welcome page, open to everyone): each player's best score from all finished games, with wins

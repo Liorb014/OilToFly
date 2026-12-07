@@ -224,6 +224,15 @@
            background:#ffd76a; color:#1b1300; font-size:22px; font-weight:900; text-align:center; box-shadow:0 10px 30px #000a;
            pointer-events:none; animation:pop 3.4s ease forwards; width:max-content; max-width:90vw }
   @keyframes pop { 0% { opacity:0; scale:.5 } 8% { opacity:1; scale:1.12 } 14%, 85% { opacity:1; scale:1 } 100% { opacity:0 } }
+  /* "Your turn!": pops up in the middle of the screen for a moment */
+  .turn-pop { position:fixed; inset:0; z-index:15; display:grid; place-items:center; pointer-events:none }
+  .turn-pop span { padding:14px 40px; border-radius:20px; background:linear-gradient(180deg, #ffd978f2, #e5a92cf2); color:#1d1505;
+                   font-size:clamp(30px, 6vw, 52px); font-weight:900; letter-spacing:.04em; box-shadow:0 8px 0 #7a5410, 0 20px 50px #0008;
+                   animation:turn-pop 1.8s ease-out forwards }
+  @keyframes turn-pop { 0% { opacity:0; transform:scale(.6) } 15% { opacity:1; transform:scale(1.06) } 25% { transform:scale(1) }
+                        80% { opacity:1 } 100% { opacity:0; transform:translateY(-20px) } }
+  @media (max-width:600px) { .turn-pop span { padding:10px 24px; font-size:26px } }
+  @media (prefers-reduced-motion:reduce) { .turn-pop span { animation:none } }
   .player.result { opacity:1 !important }
   .player.result.first { border-color:var(--accent); box-shadow:0 0 18px 4px #ffd76a99 }
   .player .total { display:block; text-align:center; font-size:38px; font-weight:900; line-height:1; margin:2px 0 10px }
@@ -291,7 +300,7 @@
 <script>
 // ---------------- settings, saved in this browser
 const DEFAULTS = {v:4, lang:"en", music:true, musicVolume:35, musicTrack:"all", effects:true, effectsVolume:70, cardSounds:true, routeSounds:true,
-  alertSounds:true, mapStyle:"classic", table:"sunset", areaNames:true, animations:true};
+  alertSounds:true, turnAlert:true, mapStyle:"classic", table:"sunset", areaNames:true, animations:true};
 const store = { get:k=>{try{return localStorage.getItem(k)}catch{return null}},
                 set:(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}} };
 const settings = {...DEFAULTS};
@@ -356,6 +365,10 @@ const HE = {
   "Player":"שחקן", "Best":"שיא", "Wins":"ניצחונות", "Games":"משחקים", "No finished games yet.":"עדיין אין משחקים שהסתיימו.",
   "Your place":"המקום שלך", "Sound effects":"צלילי המשחק", "Effects volume":"עוצמת הצלילים", "Card sounds":"צלילי קלפים",
   "Route claim sounds":"צליל תפיסת נתיב", "Turn, ticket and winner sounds":"צלילי תור, כרטיס וניצחון", "Test":"בדיקה",
+  "Your turn!":"התור שלך!", "Turn alert":"התראת תור", "Banner and flashing tab when it's your turn":"באנר והבהוב של הלשונית כשמגיע התור שלך",
+  "Notifications are on for when the game is in the background.":"ההתראות פועלות כשהמשחק ברקע.",
+  "Notifications are blocked in this browser.":"ההתראות חסומות בדפדפן הזה.",
+  "Get a notification when the game is in the background":"קבלת התראה כשהמשחק ברקע", "Allow notifications":"הפעלת התראות",
   "Too many requests, slow down":"יותר מדי בקשות, לאט יותר", "Please check what you typed":"בדקו את מה שהקלדתם",
   "Username already taken":"שם המשתמש תפוס", "Too many new accounts from this network, try later":"יותר מדי חשבונות חדשים מהרשת הזו, נסו מאוחר יותר",
   "Missing or invalid token":"צריך להתחבר מחדש", "Game not found":"המשחק לא נמצא", "You are not in this game":"אינכם במשחק הזה",
@@ -1209,6 +1222,7 @@ function openSettings() {
     el("div", {class:"setting"}, el("span", {}, t("Table color")), buttons("table", Object.entries(TABLES).map(([k, v]) => [k, t(v[0])]))),
     row("Continent names on the map", check("areaNames")), row("Animations", check("animations")),
     el("h3", {}, t("Layout")), el("button", {type:"button", onclick:resetLayout}, t("Reset layout")),
+    el("h3", {}, t("Turn alert")), row("Banner and flashing tab when it's your turn", check("turnAlert")), notifyRow(),
     el("h3", {}, t("Sound")),
     row("Music", check("music")), row("Music volume", slider("musicVolume")),
     el("div", {class:"setting"}, el("span", {}, t("Music track")),
@@ -1242,6 +1256,7 @@ function change(key, value) {
   saveSettings();
   applySettings();
   if (key === "music" || key === "musicTrack") startMusic();
+  if (key === "turnAlert") { if (value) askNotify(); else stopAlert(); }
   if (dialog.open && dialog.dataset.kind === "settings") openSettings();
   last = "";
   if (gameId && game) render(); else refresh().catch(fail);
@@ -1282,7 +1297,12 @@ function announce() {
   });
   seenDone = new Set(done.map(x => x.id));
   const current = board.phase === "play" ? board.current_player_id : null;
-  if (seenPhase !== null && current !== null && current !== seenCurrent) play(mine ? "yourturn" : "switch", .4);
+  // A new turn of yours: the turn came to you (or you opened a game waiting on you), or others played since the last
+  // look (bots can go all the way round between two looks).
+  const othersMoved = seenMove !== null && game.log.some(l => l.move_number > seenMove && l.player_id !== me.id);
+  if (mine && (current !== seenCurrent || othersMoved)) { play("yourturn", .4); turnAlert(); }
+  else if (!mine) stopAlert();
+  if (seenPhase !== null && current !== null && current !== seenCurrent && !mine) play("switch", .4);
   if (board.phase === "finished" && seenPhase && seenPhase !== "finished") { play("win", 1.2); setTimeout(gameOverDialog, 1800); }
   seenMove = newest; seenTurn = mine; seenPhase = board.phase; seenCurrent = current;
 }
@@ -1291,6 +1311,47 @@ function toast(text, mark = "\ud83c\udfab") {
   const node = el("div", {class:"toast", role:"status"}, mark + " " + text);
   document.body.append(node);
   setTimeout(() => node.remove(), 3500);
+}
+
+// Turn alert (Settings): "Your turn!" pops up and phones buzz. In a background tab the title also flashes until you
+// look, and a notification pops up if this browser allows it.
+const turnAlerting = {flash:null, note:null, title:document.title};
+function turnAlert() {
+  if (!settings.turnAlert) return;
+  document.querySelector(".turn-pop")?.remove();
+  const pop = el("div", {class:"turn-pop", role:"status"}, el("span", {}, t("Your turn!")));
+  document.body.append(pop);
+  setTimeout(() => pop.remove(), 1800);
+  if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([120, 60, 120]);   // phones refuse before the first tap
+  if (!document.hidden) return;
+  stopAlert();
+  let on = false;
+  turnAlerting.flash = setInterval(() => { on = !on; document.title = on ? "🔔 " + t("Your turn!") : turnAlerting.title; }, 900);
+  if (canNotify() && Notification.permission === "granted") try {
+    const note = turnAlerting.note = new Notification("OilToFly", {body:t("Your turn!"), tag:"oiltofly-turn"});
+    note.onclick = () => { window.focus(); note.close(); };
+  } catch {}   // some browsers allow notifications only from a service worker
+}
+function stopAlert() {
+  if (turnAlerting.flash === null && !turnAlerting.note) return;
+  clearInterval(turnAlerting.flash); turnAlerting.flash = null; document.title = turnAlerting.title;
+  turnAlerting.note?.close(); turnAlerting.note = null;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) stopAlert(); });
+function canNotify() { return "Notification" in window && isSecureContext; }   // never on plain http, except localhost
+function askNotify() {   // the browser asks once; Settings then shows its answer
+  if (!canNotify() || Notification.permission !== "default") return;
+  Promise.resolve(Notification.requestPermission()).catch(() => {})
+    .then(() => { if (dialog.open && dialog.dataset.kind === "settings") openSettings(); });
+}
+// Under the turn alert in Settings: can a notification reach you while the game is in a background tab?
+function notifyRow() {
+  if (!settings.turnAlert || !canNotify()) return null;
+  const state = Notification.permission;
+  return el("div", {class:"setting"},
+    el("span", {class:"muted"}, t(state === "granted" ? "Notifications are on for when the game is in the background."
+      : state === "denied" ? "Notifications are blocked in this browser." : "Get a notification when the game is in the background")),
+    state === "default" ? el("button", {type:"button", onclick:askNotify}, t("Allow notifications")) : null);
 }
 
 const openSums = new Set();   // which breakdowns the player has opened
