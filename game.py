@@ -115,7 +115,10 @@ def _end_turn(state):
         if state["final_turns"] == 0:
             return _finish(state)
     elif state["players"][str(pid)]["planes"] <= LAST_ROUND_AT or _map_is_full(state):
-        state["final_turns"] = len(state["order"])  # everyone, this player included, plays once more
+        # everyone else plays once more; the player who brought the end doesn't play again
+        state["final_turns"] = len(state["order"]) - 1
+        if not state["final_turns"]:
+            return _finish(state)
     state["turn"] = (state["turn"] + 1) % len(state["order"])
 
 

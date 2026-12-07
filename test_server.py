@@ -237,7 +237,24 @@ def test_big_maps_have_48_planes_and_the_game_ends_when_the_map_is_full(map_id):
     assert state["final_turns"] is None  # one route is still free
     state["owners"][str(m["routes"][-1]["id"])] = 2
     game._end_turn(state)
-    assert state["final_turns"] == 5
+    assert state["final_turns"] == 4  # the other four players; the one who filled the map doesn't play again
+
+
+@pytest.mark.parametrize("count", [2, 3, 5])
+def test_after_the_last_round_starts_only_the_others_play(count):
+    state = game.new_game(list(range(1, count + 1)), "world")
+    state["phase"] = "play"
+    for p in state["players"].values():
+        p["offer"] = []
+    state["turn"] = 1
+    ender = game.current(state)
+    state["players"][str(ender)]["planes"] = game.LAST_ROUND_AT
+    game._end_turn(state)
+    played = []
+    while state["phase"] != "finished":
+        played.append(game.current(state))
+        game._end_turn(state)
+    assert sorted(played) == [p for p in state["order"] if p != ender]  # everyone else once, then the end
 
 
 def test_world_has_one_city_each_in_usa_canada_and_greenland():

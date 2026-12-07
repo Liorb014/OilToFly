@@ -20,7 +20,7 @@
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center }
   .game { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:12px; padding:12px; align-items:start }
   .turnbar { grid-column:1 / -1; min-width:0 }
-  .left { min-width:0 } .split, .grip { display:none }
+  .left { min-width:0 } .split, .grip, .moves, .on-phone { display:none }   /* the bars and dots are for big screens, the arrows for phones */
   .o-map { position:relative } .o-map .mapwrap { margin-bottom:0 }
   @media (min-width:901px) { .o-route { position:fixed; right:16px; bottom:16px; width:330px; z-index:5; filter:drop-shadow(0 6px 18px #000c) } .o-route .box { margin:0 } }
   .col { min-width:0 }
@@ -61,8 +61,17 @@
     .game { display:flex; flex-direction:column; align-items:stretch }
     .col, .left { display:contents }
     .game .box { margin-bottom:0 }
-    /* tickets right under the map, so the destinations are close to it; a chosen route's claim box still comes first */
-    .o-map { order:1 } .o-route { order:2 } .o-tickets { order:3 } .o-bank { order:4 } .o-hand { order:5 } .o-chat { order:6 } .o-log { order:7 } .o-help { order:8 }
+    /* the map, a chosen route's claim box, then the panels in the order the player put them (--at, tickets first to start) */
+    .o-map { order:1 } .o-route { order:2 }
+    /* inside each panel's frame, a slim column of arrows along the side where its text starts (left in English, right in
+       Hebrew) swaps it with the panel above or below; it stays in sight while a tall panel scrolls by (the frame is drawn
+       around the panel and its arrows together) */
+    .movable { order:var(--at, 20); display:flex; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:10px }
+    .movable > .box { border:0; background:none }
+    .movable > :not(.moves) { flex:1; min-width:0 }
+    .moves { order:-1; display:flex; flex-direction:column; gap:6px; flex:none; margin-inline-start:8px; position:sticky; top:10px; bottom:10px }
+    .moves button { width:38px; height:44px }
+    .o-help { padding:12px } .on-phone { display:block } .on-desk { display:none }
   }
   svg { width:100%; height:auto; background:#0b1524; border-radius:10px; border:1px solid var(--line) }
   /* zoomable map */
@@ -122,9 +131,9 @@
   .choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; margin-bottom:10px }
   .choice { padding:6px; text-align:center } .choice.on { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) }
   .choice svg { display:block; border:0 }
-  .red{background:#d64545;color:#fff}.blue{background:#2f7de1;color:#fff}.green{background:#2f9e5b;color:#fff}
-  .yellow{background:#e8c22e;color:#221c00}.black{background:#222831;color:#fff}.white{background:#e9edf2;color:#17202c}
-  .wild{background:linear-gradient(100deg,#d64545,#e8c22e,#2f9e5b,#2f7de1);color:#fff;text-shadow:0 1px 2px #000}
+  .red{background:#e02424;color:#fff}.blue{background:#1668e8;color:#fff}.green{background:#16a34a;color:#fff}
+  .yellow{background:#fbbf00;color:#221c00}.black{background:#191d25;color:#fff}.white{background:#f7f9fc;color:#17202c}
+  .wild{background:linear-gradient(100deg,#e02424,#fbbf00,#16a34a,#1668e8);color:#fff;text-shadow:0 1px 2px #000}
   .dot { width:12px; height:12px; border-radius:3px; display:inline-block; margin-right:6px }
   .muted { color:var(--muted) } .turn { color:var(--accent); font-weight:700 }
   svg.ico { width:18px; height:18px; flex:none; background:none; border:0; border-radius:0 }
@@ -352,8 +361,9 @@ const HE = {
   "You cannot take both lanes of a double route.":"אי אפשר לתפוס את שני הנתיבים של נתיב כפול.", "You cannot take both lanes of a double route":"אי אפשר לתפוס את שני הנתיבים של נתיב כפול",
   "Double route: with fewer than 4 players only one lane can be used.":"נתיב כפול: עם פחות מ-4 שחקנים אפשר להשתמש רק באחד משני הנתיבים.",
   "Double route: with fewer than 4 players only one lane can be used":"נתיב כפול: עם פחות מ-4 שחקנים אפשר להשתמש רק באחד משני הנתיבים",
-  "Layout":"פריסה", "Reset layout":"איפוס הפריסה", "Drag to resize":"גררו כדי לשנות גודל", "Drag to move":"גררו כדי להזיז",
+  "Layout":"פריסה", "Reset layout":"איפוס הפריסה", "Drag to resize":"גררו כדי לשנות גודל", "Drag to move":"גררו כדי להזיז", "Move up":"הזזה למעלה", "Move down":"הזזה למטה",
   "Drag the bars between the panels to resize them, and the dots in a corner to move a panel.":"גררו את הפסים שבין החלקים כדי לשנות גודל, ואת הנקודות שבפינה כדי להזיז חלק.",
+  "The arrows at the side of a panel move it up or down.":"החיצים שבצד של כל חלק מזיזים אותו למעלה או למטה.",
   "Point at a ticket to light up its two cities on the map, or click it to light them for 4 seconds.":"הצביעו על כרטיס כדי להאיר את שתי הערים שלו במפה, או לחצו עליו כדי להאיר אותן ל-4 שניות.",
   "{n} barrels: {count} × {points} points":"{n} חביות: {count} × {points} נקודות",
   "Routes":"נתיבים", "Tickets":"כרטיסים", "Longest path bonus":"בונוס הדרך הארוכה", "Total":"סה\"כ", "Lagoon":"לגונה", "Sunset":"שקיעה",
@@ -523,7 +533,7 @@ const RULES = {
     ["Route points", "1 barrel = 1, 2 = 2, 3 = 4, 4 = 7, 5 = 10, 6 = 15."],
     ["Tickets", "A ticket is done as soon as your own routes connect its two cities, in any direction and any order. You get the points right away: the longer the trip, the more points. Tickets you don't complete are subtracted at the end."],
     ["Secret points", "Only you can see your own points while the game is on. Everyone's points are shown at the end."],
-    ["The end", "Every player starts with 48 planes (29 in a quick game). When a player has 2 planes or fewer, or no free route is short enough for anyone, everyone plays one more turn. The longest connected path gets 10 bonus points."]],
+    ["The end", "Every player starts with 48 planes (29 in a quick game). When a player has 2 planes or fewer, or no free route is short enough for anyone, everyone else plays one more turn, and that player doesn't play again. The longest connected path gets 10 bonus points."]],
   he:[["המטרה", "לצבור הכי הרבה נקודות: תפסו נתיבי טיסה והשלימו את הכרטיסים שלכם."],
     ["התחלה", "כל שחקן מקבל 4 קלפי דלק ו-3 כרטיסים. שומרים לפחות 2 כרטיסים."],
     ["בתור שלכם עושים דבר אחד", "1. לוקחים 2 קלפי דלק (מ-5 הקלפים הגלויים או מהחפיסה). ג'וקר גלוי נחשב לשניהם.\n2. תופסים נתיב: משלמים קלף בצבע הנתיב על כל חבית. ג'וקר מחליף כל צבע. בנתיב ? בוחרים צבע אחד כלשהו.\n3. לוקחים 3 כרטיסים חדשים ושומרים לפחות 1."],
@@ -531,7 +541,7 @@ const RULES = {
     ["נקודות על נתיב", "חבית 1 = 1, ‏2 = 2, ‏3 = 4, ‏4 = 7, ‏5 = 10, ‏6 = 15."],
     ["כרטיסים", "כרטיס מושלם ברגע שהנתיבים שלכם מחברים את שתי הערים, מכל כיוון ובכל סדר. הנקודות ניתנות מיד: ככל שהדרך ארוכה יותר, שווה יותר. כרטיס שלא הושלם יורד בסוף."],
     ["נקודות סודיות", "במהלך המשחק רק אתם רואים את הנקודות שלכם. הנקודות של כולם מוצגות בסוף."],
-    ["סיום", "כל שחקן מתחיל עם 48 מטוסים (29 במשחק מהיר). כשלשחקן נשארים 2 מטוסים או פחות, או שלא נשאר נתיב פנוי שמישהו יכול לתפוס, כולם משחקים עוד תור אחד. הדרך המחוברת הארוכה ביותר מקבלת 10 נקודות בונוס."]],
+    ["סיום", "כל שחקן מתחיל עם 48 מטוסים (29 במשחק מהיר). כשלשחקן נשארים 2 מטוסים או פחות, או שלא נשאר נתיב פנוי שמישהו יכול לתפוס, כל השאר משחקים עוד תור אחד, והשחקן הזה לא משחק שוב. הדרך המחוברת הארוכה ביותר מקבלת 10 נקודות בונוס."]],
 };
 
 // ---------------- sounds, all made by the browser (no audio files)
@@ -731,7 +741,8 @@ const TABLES = {sunset:["Sunset", "#251a4a", "#33285e", "#66559c", "#12707f"],
   navy:["Navy", "#0f1b2d", "#18283f", "#2b4163"], green:["Green felt", "#0f2a1f", "#17402f", "#2d664c"],
   wood:["Wood", "#2a1a0f", "#41291a", "#6b4a30"], charcoal:["Charcoal", "#131416", "#222428", "#3b3f46"]};
 const mapStyle = () => MAP_STYLES[settings.mapStyle] || MAP_STYLES.classic;
-const FUEL = {red:"#d64545",blue:"#2f7de1",green:"#2f9e5b",yellow:"#e8c22e",black:"#252b35",white:"#e9edf2",any:"transparent"};
+// The fuel colours of routes, barrels and cards: strong, so the routes stand out on the soft map colours.
+const FUEL = {red:"#e02424",blue:"#1668e8",green:"#16a34a",yellow:"#fbbf00",black:"#191d25",white:"#f7f9fc",any:"transparent"};
 const main = document.getElementById("main");
 let seenCurrent = null, screen = "home", seenMove = null, seenTurn = false, seenPhase = null, catalog, map, me, token, gameId, game, last = "", picked = null, kept = new Set(), busy = false, seenHand = null, seenDone = null, stampSeen = null, polling = false;
 const choice = { map:"world", length:"normal" };
@@ -758,7 +769,7 @@ async function api(path, body) {
 const act = fn => async () => { if (busy) return; busy = true; try { await fn(); last = ""; await refresh(); } catch (e) { fail(e); last = ""; } finally { busy = false; } };
 const move = data => act(async () => { game = await api(`/games/${gameId}/moves`, {version: game.version, ...data}); fetchedAt = Date.now(); picked = null; kept.clear(); })();
 
-const CARD_FACE = { ...FUEL, black:"#252b35", wild:"linear-gradient(135deg,#d64545,#e8c22e,#2f9e5b,#2f7de1,#8a5bd6)" };
+const CARD_FACE = { ...FUEL, wild:"linear-gradient(135deg,#e02424,#fbbf00,#16a34a,#1668e8,#8a5bd6)" };
 const DARK_TEXT = new Set(["yellow","white"]);
 
 // A playing card for one fuel color. tag is "div" or "button".
@@ -874,9 +885,11 @@ document.addEventListener("click", e => {
 const MIN_ZOOM = .4, MAX_ZOOM = 6;
 let zoom = {cx:0, cy:0, k:1}, zoomFor = null, dragged = false, lastTouch = null, mapHeight = 0;
 const touches = new Map();
-const LAYOUT_DEFAULT = {side:340, map:0, top:["tickets", "bank"], bottom:["log", "chat", "help"]};   // map 0 = as tall as the screen allows
-const layout = {...LAYOUT_DEFAULT, top:[...LAYOUT_DEFAULT.top], bottom:[...LAYOUT_DEFAULT.bottom]};
+// map 0 = as tall as the screen allows; phone: the order of the panels under the map on a phone
+const LAYOUT_DEFAULT = {side:340, map:0, top:["tickets", "bank"], bottom:["log", "chat", "help"], phone:["tickets", "bank", "hand", "chat", "log", "help"]};
+const layout = {...LAYOUT_DEFAULT, top:[...LAYOUT_DEFAULT.top], bottom:[...LAYOUT_DEFAULT.bottom], phone:[...LAYOUT_DEFAULT.phone]};
 try { Object.assign(layout, JSON.parse(store.get("oiltofly-layout3")) || {}); } catch {}
+if (!Array.isArray(layout.phone)) layout.phone = [...LAYOUT_DEFAULT.phone];
 const saveLayout = () => store.set("oiltofly-layout3", JSON.stringify(layout));
 const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 let dragging = false;
@@ -941,8 +954,38 @@ function grip() {
   };
   return handle;
 }
+// On a phone the panels under the map are one list (layout.phone), put in place with the CSS order --at. The arrows
+// along a panel's side swap it with the panel above or below it.
+const phoneAt = name => { const i = layout.phone.indexOf(name); return i < 0 ? 20 : 3 + i; };
+const panelsInOrder = () => [...document.querySelectorAll(".game .movable")].sort((a, b) => phoneAt(a.dataset.slot) - phoneAt(b.dataset.slot));
+function placePanels() {
+  const list = panelsInOrder();
+  list.forEach((p, i) => {
+    p.style.setProperty("--at", phoneAt(p.dataset.slot));
+    const [up, down] = p.querySelectorAll(":scope > .moves > button");
+    up.disabled = i === 0; down.disabled = i === list.length - 1;
+  });
+}
+function movePanel(panel, step) {
+  const names = panelsInOrder().map(p => p.dataset.slot), i = names.indexOf(panel.dataset.slot), j = i + step;
+  if (i < 0 || j < 0 || j >= names.length) return;
+  [names[i], names[j]] = [names[j], names[i]];
+  // panels this game doesn't have (the card bank once it is over) keep their place in the list
+  layout.phone.forEach((name, k) => { if (!names.includes(name)) names.splice(Math.min(k, names.length), 0, name); });
+  layout.phone = names; saveLayout();
+  // the page follows the panel, so the arrow stays under the finger (the browser's own scroll anchoring would keep
+  // some other panel in place instead, so it is off meanwhile)
+  const before = panel.getBoundingClientRect().top;
+  document.body.style.overflowAnchor = "none";
+  placePanels();
+  scrollBy(0, panel.getBoundingClientRect().top - before);
+  requestAnimationFrame(() => document.body.style.overflowAnchor = "");
+}
+const moveArrows = () => el("span", {class:"moves"},
+  el("button", {type:"button", class:"mini", title:t("Move up"), "aria-label":t("Move up"), onclick:e => movePanel(e.currentTarget.closest(".movable"), -1)}, "▲"),
+  el("button", {type:"button", class:"mini", title:t("Move down"), "aria-label":t("Move down"), onclick:e => movePanel(e.currentTarget.closest(".movable"), 1)}, "▼"));
 function resetLayout() {
-  Object.assign(layout, LAYOUT_DEFAULT, {top:[...LAYOUT_DEFAULT.top], bottom:[...LAYOUT_DEFAULT.bottom]}); saveLayout();
+  Object.assign(layout, LAYOUT_DEFAULT, {top:[...LAYOUT_DEFAULT.top], bottom:[...LAYOUT_DEFAULT.bottom], phone:[...LAYOUT_DEFAULT.phone]}); saveLayout();
   if (game?.board) render();
 }
 const mapSvg = () => document.querySelector(".mapwrap > svg");
@@ -1465,14 +1508,16 @@ const gradientId = color => "drum-" + color.slice(1);
 function drumPaints(colors) {
   return el("svg:defs", {}, [...new Set(colors)].map(c =>
     el("svg:linearGradient", {id:gradientId(c), x1:0, y1:0, x2:1, y2:0},
-      [[0, shade(c, -.35)], [.28, shade(c, .45)], [.55, c], [1, shade(c, -.5)]].map(([at, color]) =>
+      [[0, shade(c, -.35)], [.28, shade(c, .28)], [.55, c], [1, shade(c, -.5)]].map(([at, color]) =>
         el("svg:stop", {offset:at, "stop-color":color})))));
 }
 
-// Extra size, in map pixels, for barrels, route lines, city dots and name signs: each grows this much on every side
-// (route lines get this much wider in all).
+// Extra size, in map pixels, for city dots and name signs: each grows this much on every side.
 const GROW = 2;
-const DRUM = 1 + GROW / 15;   // a drum is about 30 map pixels across
+// Barrels: a drum is about 38 map pixels across, which fills most of the room maps.json keeps free around it.
+const DRUM = 1.3;
+// Route lines, in map pixels: the colour down the middle and the dark edge around it (a claimed route's are 4 wider).
+const LINE = 14, EDGE = 21;
 
 // A big cartoon oil drum centred on (x, y). It stays inside the space maps.json keeps free for it.
 function drum(x, y, color, mark, edge) {
@@ -1480,8 +1525,8 @@ function drum(x, y, color, mark, edge) {
     el("svg:path", {d, fill:"none", stroke:shade(color, .55), "stroke-width":1, transform:"translate(0 -1)"})];
   return el("svg:g", {class:"barrel", transform:`translate(${x} ${y}) scale(${DRUM})`}, el("svg:g", {class:"pop"},
     el("svg:path", {d:"M-12 -10.5 A12 4.8 0 0 1 12 -10.5 Q14.8 0 12 10.5 A12 4.8 0 0 1 -12 10.5 Q-14.8 0 -12 -10.5Z",
-      fill:`url(#${gradientId(color)})`, stroke:edge, "stroke-width":2.2}),
-    el("svg:ellipse", {cy:-10.5, rx:11, ry:4, fill:shade(color, .3), stroke:shade(color, -.6), "stroke-width":1.3}),
+      fill:`url(#${gradientId(color)})`, stroke:edge, "stroke-width":2.4}),
+    el("svg:ellipse", {cy:-10.5, rx:11, ry:4, fill:shade(color, .2), stroke:shade(color, -.6), "stroke-width":1.3}),
     el("svg:ellipse", {cx:4.5, cy:-10.8, rx:2.4, ry:1.2, fill:shade(color, -.6)}),
     rim("M-13 -3.5 Q0 1 13 -3.5"), rim("M-13 7 Q0 11.5 13 7"),
     mark ? el("svg:text", {y:7.5, "text-anchor":"middle", fill:"#fff", stroke:"#1b1208", "stroke-width":3.5, "paint-order":"stroke",
@@ -1510,16 +1555,16 @@ function drawRoute(r, board) {
   const stroke = (d, color, width, extra = {}) =>
     el("svg:path", {d, fill:"none", stroke:color, "stroke-width":width, "stroke-linecap":"round", ...extra});
   // A thick pipeline in the route's color, with a dashed flight line down the middle.
-  const pipe = part();
+  const pipe = part(), wide = taken ? 4 : 0;
   for (const line of r.lines) {
     const curve = smooth(line.map(seen));
-    pipe.append(stroke(curve, "transparent", 30 + GROW));
-    if (chosen) pipe.append(stroke(curve, "#fff", 26 + GROW, {opacity:.9}), stroke(curve, "#ff7a00", 20 + GROW));
-    pipe.append(stroke(curve, "#2b1d0e", (taken ? 17 : 13) + GROW), stroke(curve, color, (taken ? 12 : 8) + GROW),
-      stroke(curve, "#fff", 2, {"stroke-dasharray":"3 11", opacity:.85}));
+    pipe.append(stroke(curve, "transparent", EDGE + 16));
+    if (chosen) pipe.append(stroke(curve, "#fff", EDGE + wide + 12, {opacity:.9}), stroke(curve, "#ff7a00", EDGE + wide + 6));
+    pipe.append(stroke(curve, "#1f150a", EDGE + wide), stroke(curve, color, LINE + wide),
+      stroke(curve, "#fff", 2.5, {"stroke-dasharray":"4 12", opacity:.85}));
   }
   const spots = r.spots.map(seen).sort((a, b) => a[1] - b[1]);   // the farthest first
-  const shadows = spots.map(([x, y]) => el("svg:ellipse", {cx:x + 2, cy:y + 13 * DRUM, rx:13 * DRUM, ry:5 * DRUM, fill:"#000", opacity:.28}));
+  const shadows = spots.map(([x, y]) => el("svg:ellipse", {cx:x + 2, cy:y + 13 * DRUM, rx:13 * DRUM, ry:5 * DRUM, fill:"#000", opacity:.3}));
   const barrels = part();
   barrels.append(...spots.map(([x, y]) => drum(x, y, color, mark, chosen || taken ? "#fff" : "#1b1208")));
   // how far back the barrels stand: the chosen route's always come last, on top
@@ -1919,6 +1964,8 @@ function render() {
       : el("p", {class:"muted"}, t("Not enough fuel cards yet."))));
   }
 
+  // unfinished tickets on top, so what is still to do comes first
+  const tickets = [...board.me.tickets].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0));
   if (board.phase !== "finished") {
     slots.bank.push(box(t("Card bank"), el("div", {class:"bank"},
         board.market.map((c, i) => playingCard(c, "button", {disabled:!canAct || board.phase !== "play" || (mustDraw && c === "wild"),
@@ -1928,11 +1975,11 @@ function render() {
           disabled:!canAct || board.phase !== "play" || !board.deck_count, onclick:() => move({type:"draw_deck"})}, el("span", {class:"face"}, "\u2708")),
         el("span", {class:"muted"}, t("Deck: {n} cards", {n:board.deck_count})),
         el("button", {disabled:!canAct || board.phase !== "play" || mustDraw || !board.tickets_left, onclick:() => move({type:"draw_tickets"})}, t("New tickets")))));
-    slots.tickets.push(box(tr("Your tickets"), board.me.tickets.length
-      ? board.me.tickets.map(t => flightTicket(t, {stamp:t.done ? "ARRIVED" : null}))
+    slots.tickets.push(box(tr("Your tickets"), tickets.length
+      ? tickets.map(t => flightTicket(t, {stamp:t.done ? "ARRIVED" : null}))
       : el("p", {class:"muted"}, tr("No tickets yet."))));
   } else {
-    slots.tickets.push(box(tr("Your tickets"), board.me.tickets.map(t => flightTicket(t, {stamp:t.done ? "ARRIVED" : "MISSED"}))));
+    slots.tickets.push(box(tr("Your tickets"), tickets.map(t => flightTicket(t, {stamp:t.done ? "ARRIVED" : "MISSED"}))));
   }
   const log = el("div", {class:"log", tabindex:0}, game.log.length
     ? game.log.map(l => el("p", {class:"muted"}, el("span", {class:"dot", style:`background:${seatColor(l.player_id)}`}), `${nameOf(l.player_id)} ${sayMove(l.description)}`))
@@ -1943,7 +1990,8 @@ function render() {
   const slot = (name, ...kids) => kids.length ? el("div", {class:`o-${name}`, "data-slot":name}, kids) : null;
   const help = [el("div", {}, el("p", {class:"muted"}, t("Zoom with the mouse wheel or by pinching, and drag to move. Each barrel = 1 fuel card of that color; barrels marked ? take any one color. Click a route to claim it.")),
     el("p", {class:"muted"}, t("Point at a ticket to light up its two cities on the map, or click it to light them for 4 seconds.")),
-    el("p", {class:"muted"}, t("Drag the bars between the panels to resize them, and the dots in a corner to move a panel.")),
+    el("p", {class:"muted on-desk"}, t("Drag the bars between the panels to resize them, and the dots in a corner to move a panel.")),
+    el("p", {class:"muted on-phone"}, t("The arrows at the side of a panel move it up or down.")),
     el("button", {class:"desk", onclick:resetLayout}, t("Reset layout")))];
   const side = {bank:slots.bank, tickets:slots.tickets, log:slots.log, chat:slots.chat, help};
   const placed = [...layout.top, ...layout.bottom].filter(n => n in side);
@@ -1951,12 +1999,17 @@ function render() {
   const top = [...layout.top.filter(n => n in side), ...unplaced.filter(n => n !== "chat")];
   const bottom = [...layout.bottom.filter(n => n in side && !layout.top.includes(n)), ...unplaced.filter(n => n === "chat")];
   const typing = document.activeElement?.id === "chatline" ? document.activeElement.selectionStart : null;
-  const fill = names => names.map(n => side[n].length ? slot(n, ...side[n], grip()) : null);
+  // A panel the player can move: with arrows on a phone (--at is its place under the map), and on a big screen with its
+  // dots, except the hand, which stays under the map there.
+  const panel = (name, ...kids) => el("div", {class:`o-${name} movable`, "data-slot":name, style:`--at:${phoneAt(name)}`},
+    kids, moveArrows(), name === "hand" ? null : grip());
+  const fill = names => names.map(n => side[n].length ? panel(n, ...side[n]) : null);
   main.replaceChildren(el("div", {class:"game"}, turnbar,
-    el("div", {class:"left"}, slot("map", zoomableMap(board), mapbar, zoomButtons()), splitter("h"), slot("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand)))),
+    el("div", {class:"left"}, slot("map", zoomableMap(board), mapbar, zoomButtons()), splitter("h"), panel("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand)))),
     splitter("v"),
     el("div", {class:"col top"}, slot("route", ...slots.route), fill(top)),
     el("div", {class:"col bottom"}, fill(bottom))));
+  placePanels();
   applyLayout();
   applyZoom();
   log.scrollTop = logTop;

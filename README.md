@@ -22,8 +22,8 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - Route points by length 1-6: 1, 2, 4, 7, 10, 15.
 - Route lengths on every map, longer lines getting more barrels: about 10% are 1 barrel, 25% are 2, 25% are 3,
   15% are 4, 15% are 5, and only the longest 10% are 6.
-- When someone ends a turn with 2 planes or fewer, or no free route is short enough for anyone, everyone plays
-  one last turn.
+- When someone ends a turn with 2 planes or fewer, or no free route is short enough for anyone, everyone else plays
+  one last turn; the player who brought the end doesn't play again.
 - A ticket pays as soon as your routes link its two cities (any direction, any order). It is worth the barrels
   on the shortest way between them: at least 4 points and at most 24 (a very far pair gets +1 from 30 barrels and +2 from 38). Unfinished tickets are subtracted at the end.
   The longest continuous path gets +10.
@@ -33,9 +33,12 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - Double routes: with 4-5 players both lanes can be used (by different players); with 2-3 players only one lane, and nobody takes both. Routes are straight lines like in Ticket to Ride and never cross; they only meet at cities. Every city has 2-6 neighbours (usually 3-4), about 3 in 10 links are double, and every continent has several ways out.
 - On the map, each oil barrel on a route is one fuel card (and one plane) needed to claim it.
 - Game screen: the players on top, then the map and your tickets/card bank; your hand starts level with the moves log below (the page scrolls if needed). Drag the bars to resize and the dots to move panels between the two right-hand columns (saved per browser).
+  On a phone the panels under the map (tickets, card bank, hand, chat, moves, help) are one list: the ▲ ▼ arrows
+  inside each panel, along the side where its text starts, move it up or down (also saved per browser).
+- Your tickets list always shows the unfinished tickets first.
 - Whose turn it is shows on a thin strip along the bottom edge of the map, in that player's colour, with the Pass button
   when passing is allowed. When the map is taller than the screen the strip stays in sight at the bottom of the screen.
-- Maps look like a real atlas: real coastlines and country borders (gently stretched so the cities have room), soft country colours, blue sea with shallow water along the coasts. The routes are straight and clean on top. Names, barrels and lines keep clear gaps (checked by the tests). Other map colours can be picked in Settings.
+- Maps look like a real atlas: real coastlines and country borders (gently stretched so the cities have room), soft country colours, blue sea with shallow water along the coasts. The routes are straight and clean on top: thick lines with a dark edge and big barrels, in strong fuel colours. Names, barrels and lines keep clear gaps (checked by the tests). Other map colours can be picked in Settings.
 - 3D map (Settings, on by default): the map is seen at an angle, like a board on a table. The land stands on cliffs
   above the sea, city dots are tokens lying on the ground, and barrels, signs and ships stand upright, the nearer ones
   in front. The tilt is mild (0.85) so that name signs don't run into each other; turning it off gives the flat map.
@@ -50,8 +53,9 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   Pick one in Settings, or let them play one after another, about a minute each.
 - Leaderboard (on the welcome page, open to everyone): each player's best score from all finished games, with wins
   and games played. Games still being played don't count, since points are secret until the end.
-- Map pieces size: `GROW` in `static/index.html` makes barrels, route lines, city dots and name signs bigger
-  (now 2 map pixels on every side).
+- Map pieces size, in `static/index.html`: `DRUM` sets the barrels (about 38 map pixels across, which fills most of
+  the room `maps.json` keeps around them), `LINE` and `EDGE` the width of a route line's colour and of its dark edge,
+  and `GROW` makes city dots and name signs bigger (now 2 map pixels on every side).
 - Looks: a globe with circling planes on the welcome page; waves and ships in the sea of every map.
 - Bots: in the waiting room the host can add bots at three levels. Easy plays at random; Medium works on its
   tickets; Hard also takes the face-up colours it needs and saves cards for long routes. They move about a second apart.
