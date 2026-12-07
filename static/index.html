@@ -83,7 +83,7 @@
      winner's at the end). It closes the map's frame, like the front edge of a board. */
   .mapbar { --p:var(--accent); display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:2px 12px;
             min-height:34px; padding:3px 12px; border:3px solid #24180c; border-top:0; border-radius:0 0 14px 14px;
-            color:#10192a; font-weight:700; text-align:center; background:var(--p);
+            color:var(--p-ink, #10192a); font-weight:700; text-align:center; background:var(--p);
             background:linear-gradient(180deg, color-mix(in srgb, var(--p), #fff 30%), var(--p) 40%, color-mix(in srgb, var(--p), #000 25%));
             box-shadow:inset 0 4px 4px -3px #000a; position:sticky; bottom:0; z-index:2 }   /* stays in sight when the map runs past the screen */
   .mapbar h2 { margin:0; font-size:15px; font-weight:900; letter-spacing:.05em; color:inherit }
@@ -175,7 +175,7 @@
   @media (prefers-reduced-motion:reduce) { .player.active { animation:none; box-shadow:0 0 16px 6px #ffd76a } }
   .player .head { display:flex; gap:10px; align-items:center; margin-bottom:10px }
   .player .avatar { width:40px; height:40px; flex:none; border-radius:50%; background:var(--p); display:flex; align-items:center; justify-content:center }
-  .player .avatar svg.ico { width:27px; height:27px; color:#0f1b2d }
+  .player .avatar svg.ico { width:27px; height:27px; color:var(--p-ink, #0f1b2d) }
   .player .name { font-size:16px; font-weight:800; overflow-wrap:anywhere; line-height:1.2 }
   .player .head .muted { font-size:12px }
   .player .badge { position:absolute; top:-15px; inset-inline-end:8px; padding:1px 9px; border-radius:20px; background:#ffd76a; color:#1b1300;
@@ -272,7 +272,7 @@
   .score-table .name, .stats-table tbody th { text-align:start }
   .person { display:inline-flex; align-items:center; gap:8px; font-weight:700; white-space:nowrap }
   .person .avatar { --p:#888; width:30px; height:30px; flex:none; border-radius:50%; background:var(--p); display:flex; align-items:center; justify-content:center; overflow:hidden }
-  .person .avatar svg.ico { width:20px; height:20px; color:#0f1b2d } .person .avatar .robot { font-size:17px }
+  .person .avatar svg.ico { width:20px; height:20px; color:var(--p-ink, #0f1b2d) } .person .avatar .robot { font-size:17px }
   .person em { color:var(--muted); font-weight:400; font-style:normal }
   .stats-table thead .person { flex-direction:column; gap:2px; font-size:11px; white-space:normal }
   .stats-table tbody th { font-weight:600; font-size:13px; padding:5px 8px; white-space:nowrap }
@@ -310,15 +310,21 @@
   .seats { display:flex; flex-direction:column; gap:8px; margin:6px 0 10px }
   .seat { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:10px; background:#132238 }
   .seat .avatar { --p:#888; width:34px; height:34px; flex:none; border-radius:50%; background:var(--p); display:flex; align-items:center; justify-content:center }
-  .seat .avatar svg.ico { width:22px; height:22px; color:#0f1b2d } .seat b { flex:1 }
+  .seat .avatar svg.ico { width:22px; height:22px; color:var(--p-ink, #0f1b2d) } .seat b { flex:1 }
   .invite .code { font-size:20px; letter-spacing:.15em; color:var(--accent) }
   /* Premium */
   .perks { list-style:none; padding:0; margin:8px 0 14px } .perks li { display:flex; gap:10px; padding:6px 0; border-bottom:1px solid var(--line) }
   button.big { width:100%; padding:14px; font-size:18px; font-weight:800 }
   .have { font-size:17px; font-weight:800; color:var(--accent) }
   .profile-pic { --p:#888; width:64px; height:64px; border-radius:50%; background:var(--p); display:flex; align-items:center; justify-content:center; overflow:hidden }
-  .profile-pic svg.ico { width:40px; height:40px; color:#0f1b2d }
+  .profile-pic svg.ico { width:40px; height:40px; color:var(--p-ink, #0f1b2d) }
   .swatch { width:34px; height:34px; padding:0; border-radius:50%; border:3px solid #0006 } .swatch.on { border-color:#fff; box-shadow:0 0 0 2px var(--accent) }
+  /* Any colour: a rainbow ring around the colour picked, or around a "+" until one is */
+  .swatch.any { --c:#22385a; position:relative; display:flex; align-items:center; justify-content:center; border-color:transparent;
+                background:linear-gradient(var(--c), var(--c)) padding-box, conic-gradient(#ff4d4d, #ffd84d, #4dff88, #4dc3ff, #8a4dff, #ff4dd2, #ff4d4d) border-box;
+                color:#fff; font-size:20px; font-weight:900; line-height:1 }
+  .swatch.any input { position:absolute; inset:0; width:100%; height:100%; padding:0; border:0; opacity:0; cursor:pointer }
+  .swatch.any:focus-within { outline:2px solid var(--accent); outline-offset:3px }
   .perklist { margin:14px 0 } .perklist summary { cursor:pointer; color:var(--accent); font-weight:700 }
   #star { font-size:17px } #mail { position:relative } #mail .count:empty { display:none }
   .count { display:inline-block; min-width:18px; margin-inline-start:4px; padding:0 5px; border-radius:9px; background:#e23b2e; color:#fff; font-size:11px; font-weight:800; line-height:18px; text-align:center }
@@ -470,8 +476,9 @@ const HE = {
   "Private games that only people with the code can join":"משחקים פרטיים שרק מי שיש לו את הקוד יכול להצטרף אליהם",
   "Remove players from games you host":"הוצאת שחקנים ממשחקים שאתם מארחים",
   "Your picture":"התמונה שלכם", "Upload a picture":"העלאת תמונה", "Your name":"השם שלכם", "Save":"שמירה", "Name changed":"השם שונה",
-  "Your colour":"הצבע שלכם", "Pick one of the colours shown":"בחרו אחד מהצבעים המוצגים",
-  "If a player before you in a game has the same colour, you get another one in that game.":"אם לשחקן שלפניכם במשחק יש אותו צבע, תקבלו צבע אחר במשחק הזה.",
+  "Your colour":"הצבע שלכם", "That isn't a colour":"זה לא צבע", "Any colour you like":"כל צבע שתרצו",
+  "The rainbow circle opens a picker for any colour you like.":"העיגול בצבעי הקשת פותח בחירה של כל צבע שתרצו.",
+  "If a player before you in a game has the same or a very similar colour, you get another one in that game.":"אם לשחקן שלפניכם במשחק יש אותו צבע או צבע דומה מאוד, תקבלו צבע אחר במשחק הזה.",
   "That picture can't be used":"אי אפשר להשתמש בתמונה הזו", "No picture":"אין תמונה",
   // messages
   "Messages":"הודעות", "Send a message":"שליחת הודעה", "Player name":"שם השחקן", "Message":"הודעה", "← All messages":"→ כל ההודעות",
@@ -1211,6 +1218,10 @@ const PERKS = [["🎵", "Add your own songs to the music"], ["💬", "Write in t
   ["✏️", "Change your name"], ["👏", "Emotes during the game: clapping, GG, shocked and more"],
   ["🔒", "Private games that only people with the code can join"], ["🚪", "Remove players from games you host"]];
 const updated = async request => { me = await request; applyMe(); openPremium(); last = ""; refresh().catch(fail); };
+// A colour from the picker is saved a moment after it settles (some browsers report every step); a failure puts the
+// dialog back as it was.
+const pickColor = color => { clearTimeout(pickColor.t);
+  pickColor.t = setTimeout(act(() => updated(api("/me/color", {color})).catch(e => { openPremium(); throw e; })), 300); };
 function openPremium() {
   dialog.dataset.kind = "premium";
   const perks = el("ul", {class:"perks"}, PERKS.map(([mark, text]) => el("li", {}, el("span", {"aria-hidden":"true"}, mark), t(text))));
@@ -1220,9 +1231,17 @@ function openPremium() {
       t("Get Premium (free while we test)")));
   const name = el("input", {id:"newname", value:me.username, maxlength:24, "aria-label":t("Your name")});
   const file = el("input", {type:"file", accept:"image/*", hidden:true, onchange:e => uploadPicture(e.target.files[0])});
+  const pic = el("div", {class:"profile-pic", style:colorStyle(me.color || PLAYER_COLORS[0])}, face({player_id:me.id, avatar:me.avatar_at}));
+  // Any colour: the browser's own colour picker, behind a rainbow circle. The picture shows the colour while choosing.
+  const own = me.color && !(me.palette || []).includes(me.color);
+  const plus = own ? null : el("span", {"aria-hidden":"true"}, "+");
+  const any = el("label", {class:"swatch any" + (own ? " on" : ""), style:own ? `--c:${me.color}` : null, title:t("Any colour you like")}, plus,
+    el("input", {type:"color", value:me.color || PLAYER_COLORS[0], "aria-label":t("Any colour you like"),
+      oninput:e => { pic.style.cssText = colorStyle(e.target.value); any.style.setProperty("--c", e.target.value); plus?.remove(); },
+      onchange:e => pickColor(e.target.value)}));
   showDialog("OilToFly Premium", el("p", {class:"have"}, "⭐ " + t("You have Premium.")),
     el("h3", {}, t("Your picture")),
-    el("div", {class:"row"}, el("div", {class:"profile-pic", style:`--p:${me.color || PLAYER_COLORS[0]}`}, face({player_id:me.id, avatar:me.avatar_at})),
+    el("div", {class:"row"}, pic,
       el("button", {onclick:() => file.click()}, t("Upload a picture")),
       me.avatar_at ? el("button", {onclick:act(() => updated(api("/me/avatar", {image:null})))}, t("Remove")) : null, file),
     el("h3", {}, t("Your name")),
@@ -1230,8 +1249,9 @@ function openPremium() {
       name, el("button", {class:"primary"}, t("Save"))),
     el("h3", {}, t("Your colour")),
     el("div", {class:"row"}, (me.palette || []).map(c => el("button", {class:"swatch" + (me.color === c ? " on" : ""), style:`background:${c}`,
-      title:c, "aria-label":c, "aria-pressed":me.color === c ? "true" : "false", onclick:act(() => updated(api("/me/color", {color:me.color === c ? null : c})))}))),
-    el("p", {class:"muted"}, t("If a player before you in a game has the same colour, you get another one in that game.")),
+      title:c, "aria-label":c, "aria-pressed":me.color === c ? "true" : "false", onclick:act(() => updated(api("/me/color", {color:me.color === c ? null : c})))})), any),
+    el("p", {class:"muted"}, t("The rainbow circle opens a picker for any colour you like.") + " "
+      + t("If a player before you in a game has the same or a very similar colour, you get another one in that game.")),
     el("details", {class:"perklist"}, el("summary", {}, t("Everything Premium gives you")), perks),
     el("button", {class:"mini", onclick:act(() => updated(api("/me/premium", {on:false})))}, t("Turn Premium off (testing)")));
 }
@@ -1515,9 +1535,11 @@ function drumPaints(colors) {
 // Extra size, in map pixels, for city dots and name signs: each grows this much on every side.
 const GROW = 2;
 // Barrels: a drum is about 38 map pixels across, which fills most of the room maps.json keeps free around it.
-const DRUM = 1.3;
-// Route lines, in map pixels: the colour down the middle and the dark edge around it (a claimed route's are 4 wider).
-const LINE = 14, EDGE = 21;
+// A bought route's barrels carry the plane icon at PLANE times its 24 units, sticking out of the drum a little.
+const DRUM = 1.3, PLANE = 1.6;
+// Route lines, in map pixels: the colour down the middle and the dark edge around it. A bought route's are TAKEN_WIDER
+// wider, solid instead of dashed down the middle, and inside a white outline TAKEN_RIM wide (half on each side).
+const LINE = 14, EDGE = 21, TAKEN_WIDER = 8, TAKEN_RIM = 8;
 
 // A big cartoon oil drum centred on (x, y). It stays inside the space maps.json keeps free for it.
 function drum(x, y, color, mark, edge) {
@@ -1529,8 +1551,10 @@ function drum(x, y, color, mark, edge) {
     el("svg:ellipse", {cy:-10.5, rx:11, ry:4, fill:shade(color, .2), stroke:shade(color, -.6), "stroke-width":1.3}),
     el("svg:ellipse", {cx:4.5, cy:-10.8, rx:2.4, ry:1.2, fill:shade(color, -.6)}),
     rim("M-13 -3.5 Q0 1 13 -3.5"), rim("M-13 7 Q0 11.5 13 7"),
-    mark ? el("svg:text", {y:7.5, "text-anchor":"middle", fill:"#fff", stroke:"#1b1208", "stroke-width":3.5, "paint-order":"stroke",
-        "font-size":mark === "?" ? 20 : 19, "font-weight":900}, mark)
+    mark === "✈" ? el("svg:path", {d:ICONS.plane, transform:`translate(0 1.5) rotate(90) scale(${PLANE}) translate(-11.5 -12)`,
+        fill:"#fff", stroke:"#1b1208", "stroke-width":3.5 / PLANE, "stroke-linejoin":"round", "paint-order":"stroke"})
+      : mark ? el("svg:text", {y:7.5, "text-anchor":"middle", fill:"#fff", stroke:"#1b1208", "stroke-width":3.5, "paint-order":"stroke",
+        "font-size":20, "font-weight":900}, mark)
       : el("svg:path", {d:"M0 -2.5 C2 1 4 2.8 4 5 A4 4 0 0 1 -4 5 C-4 2.8 -2 1 0 -2.5Z", fill:"#fff", stroke:"#1b1208", "stroke-width":1.2})));
 }
 
@@ -1554,14 +1578,16 @@ function drawRoute(r, board) {
   const mark = taken ? "✈" : wild ? "?" : null;
   const stroke = (d, color, width, extra = {}) =>
     el("svg:path", {d, fill:"none", stroke:color, "stroke-width":width, "stroke-linecap":"round", ...extra});
-  // A thick pipeline in the route's color, with a dashed flight line down the middle.
-  const pipe = part(), wide = taken ? 4 : 0;
+  // A thick pipeline in the route's color, with a dashed flight line down the middle while the route is free. Once
+  // bought it is wider and solid, in its owner's colour, inside a white outline.
+  const pipe = part(), wide = taken ? TAKEN_WIDER : 0, outer = EDGE + wide + (taken ? TAKEN_RIM : 0);
   for (const line of r.lines) {
     const curve = smooth(line.map(seen));
-    pipe.append(stroke(curve, "transparent", EDGE + 16));
-    if (chosen) pipe.append(stroke(curve, "#fff", EDGE + wide + 12, {opacity:.9}), stroke(curve, "#ff7a00", EDGE + wide + 6));
-    pipe.append(stroke(curve, "#1f150a", EDGE + wide), stroke(curve, color, LINE + wide),
-      stroke(curve, "#fff", 2.5, {"stroke-dasharray":"4 12", opacity:.85}));
+    pipe.append(stroke(curve, "transparent", Math.max(EDGE + 16, outer)));
+    if (chosen) pipe.append(stroke(curve, "#fff", outer + 12, {opacity:.9}), stroke(curve, "#ff7a00", outer + 6));
+    if (taken) pipe.append(stroke(curve, "#fff", outer));
+    pipe.append(stroke(curve, "#1f150a", EDGE + wide), stroke(curve, color, LINE + wide));
+    if (!taken) pipe.append(stroke(curve, "#fff", 2.5, {"stroke-dasharray":"4 12", opacity:.85}));
   }
   const spots = r.spots.map(seen).sort((a, b) => a[1] - b[1]);   // the farthest first
   const shadows = spots.map(([x, y]) => el("svg:ellipse", {cx:x + 2, cy:y + 13 * DRUM, rx:13 * DRUM, ry:5 * DRUM, fill:"#000", opacity:.3}));
@@ -1658,6 +1684,11 @@ function drawMap(board) {
 // ---------------- people: names, colours, pictures, bots
 const LEVEL_NAMES = {easy:"Easy bot", medium:"Medium bot", hard:"Hard bot"};
 const colorOf = p => p?.color || PLAYER_COLORS[(p?.seat ?? 0) % PLAYER_COLORS.length];
+// A player's colour as CSS variables: --p, and --p-ink for text and icons on it, dark on light colours and white on
+// dark ones (a Premium player can pick any colour).
+const luminance = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+  .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+const colorStyle = color => `--p:${color};--p-ink:${luminance(color) > .2 ? "#10192a" : "#fff"}`;
 const playerOf = pid => game.players.find(p => p.player_id === pid);
 const seatColor = pid => colorOf(playerOf(pid));
 function displayName(p) {
@@ -1759,7 +1790,7 @@ function tally(moves) {
   return out;
 }
 // A player's picture in their colour, and their name.
-const person = p => el("span", {class:"person"}, el("span", {class:"avatar", style:`--p:${colorOf(p)}`}, face(p)),
+const person = p => el("span", {class:"person"}, el("span", {class:"avatar", style:colorStyle(colorOf(p))}, face(p)),
   el("span", {}, displayName(p), p.player_id === me.id ? el("em", {}, t(" (you)")) : null));
 
 function scoreTable(board) {
@@ -1879,7 +1910,7 @@ function render() {
   map = catalog.maps[game.map];
   if (!board) {
     const host = game.host_id === me.id, full = game.players.length >= game.max_players;
-    const seat = p => el("div", {class:"seat"}, el("span", {class:"avatar", style:`--p:${colorOf(p)}`}, face(p)),
+    const seat = p => el("div", {class:"seat"}, el("span", {class:"avatar", style:colorStyle(colorOf(p))}, face(p)),
       el("b", {}, displayName(p)), p.country ? el("span", {class:"muted"}, p.country) : null,
       host && p.player_id !== me.id ? el("button", {class:"mini", title:t("Remove"), "aria-label":t("Remove"),
         onclick:p.bot || me.premium ? act(() => api(`/games/${gameId}/kick`, {player_id:p.player_id})) : openPremium}, "✕") : null);
@@ -1915,7 +1946,7 @@ function render() {
   const host = game.host_id === me.id;
   // Whose turn it is: a thin strip along the bottom edge of the map, in their colour (the winner's at the end).
   const lead = finished ? playerOf(game.winner_id) : current;
-  const mapbar = el("div", {class:"mapbar", style:lead ? `--p:${colorOf(lead)}` : null},
+  const mapbar = el("div", {class:"mapbar", style:lead ? colorStyle(colorOf(lead)) : null},
     el("h2", {}, headline), el("p", {id:"status"}, status),
     board.can_pass ? el("button", {onclick:() => move({type:"pass"})}, t("Pass")) : null,
     finished ? [el("button", {class:"primary", onclick:openResults}, "\ud83c\udfc6 " + t("Results")), rematchButton()] : presenceNotes());
@@ -1929,7 +1960,7 @@ function render() {
       const tools = human && p.status !== "kicked" ? el("div", {class:"tools"},
         el("button", {class:"mini", title:t("Send a message"), "aria-label":t("Send a message"), onclick:() => openMessages(p.username)}, "✉"),
         host && game.status === "active" ? el("button", {class:"mini", title:t("Remove from the game"), "aria-label":t("Remove from the game"), onclick:() => kickPlayer(p)}, "✕") : null) : null;
-      return el("article", {class:"player" + (active ? " active" : ""), style:`--p:${colorOf(p)}`, "data-pid":p.player_id, "aria-current":active ? "true" : null},
+      return el("article", {class:"player" + (active ? " active" : ""), style:colorStyle(colorOf(p)), "data-pid":p.player_id, "aria-current":active ? "true" : null},
         active ? el("span", {class:"badge"}, t("PLAYING NOW")) : won ? el("span", {class:"badge"}, "🏆 " + t("WINNER")) : null,
         el("div", {class:"head"}, el("div", {class:"avatar"}, face(p)),
           el("div", {}, el("div", {class:"name"}, displayName(p) + (p.player_id === me.id ? t(" (you)") : "")),
@@ -1943,10 +1974,12 @@ function render() {
 
   if (offer.length) {
     const need = board.phase === "setup" ? 2 : 1;
-    slots.tickets.push(box(tr("Keep at least {n}", {n:need}), offer.map(t => flightTicket(t, {tag:"label", on:kept.has(t.id),
+    const choose = box(tr("Keep at least {n}", {n:need}), offer.map(t => flightTicket(t, {tag:"label", on:kept.has(t.id),
         extra:el("input", {type:"checkbox", checked:kept.has(t.id), "aria-label":tr("Keep {a} to {b}", {a:nm(t.a), b:nm(t.b)}),
           onchange:e => { e.target.checked ? kept.add(t.id) : kept.delete(t.id); render(); }})})),
-      el("button", {class:"primary", disabled:kept.size < need, onclick:() => move({type:"keep_tickets", tickets:[...kept]})}, tr("Keep selected"))));
+      el("button", {class:"primary", disabled:kept.size < need, onclick:() => move({type:"keep_tickets", tickets:[...kept]})}, tr("Keep selected")));
+    choose.classList.add("offer");
+    slots.tickets.push(choose);
   }
 
   if (picked !== null && board.phase === "play") {
@@ -1986,6 +2019,11 @@ function render() {
     : el("p", {class:"muted"}, t("No moves yet.")));
   slots.log.push(box(t("Recent moves"), log));
   const logTop = document.querySelector(".log")?.scrollTop ?? 0;
+  // On a big screen the right-hand column (tickets and card bank) scrolls by itself. It keeps its place through the
+  // redraw that comes with every move, instead of jumping back up to the tickets; only tickets newly offered to choose
+  // from are brought into view.
+  const before = document.querySelector(`.game[data-game="${game.id}"]`);
+  const columnTop = before?.querySelector(":scope > .col.top")?.scrollTop ?? 0, offerWas = !!before?.querySelector(".offer");
 
   const slot = (name, ...kids) => kids.length ? el("div", {class:`o-${name}`, "data-slot":name}, kids) : null;
   const help = [el("div", {}, el("p", {class:"muted"}, t("Zoom with the mouse wheel or by pinching, and drag to move. Each barrel = 1 fuel card of that color; barrels marked ? take any one color. Click a route to claim it.")),
@@ -2004,7 +2042,7 @@ function render() {
   const panel = (name, ...kids) => el("div", {class:`o-${name} movable`, "data-slot":name, style:`--at:${phoneAt(name)}`},
     kids, moveArrows(), name === "hand" ? null : grip());
   const fill = names => names.map(n => side[n].length ? panel(n, ...side[n]) : null);
-  main.replaceChildren(el("div", {class:"game"}, turnbar,
+  main.replaceChildren(el("div", {class:"game", "data-game":game.id}, turnbar,
     el("div", {class:"left"}, slot("map", zoomableMap(board), mapbar, zoomButtons()), splitter("h"), panel("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand)))),
     splitter("v"),
     el("div", {class:"col top"}, slot("route", ...slots.route), fill(top)),
@@ -2013,6 +2051,9 @@ function render() {
   applyLayout();
   applyZoom();
   log.scrollTop = logTop;
+  const column = document.querySelector(".game > .col.top"), offerBox = column?.querySelector(".offer");
+  if (column) column.scrollTop = columnTop;
+  if (column && offerBox && !offerWas) column.scrollTop += offerBox.getBoundingClientRect().top - column.getBoundingClientRect().top - 8;
   const chat = document.querySelector(".chat");
   if (chat) chat.scrollTop = chat.scrollHeight;
   if (typing !== null) { const line = document.getElementById("chatline"); line?.focus(); line?.setSelectionRange(typing, typing); }

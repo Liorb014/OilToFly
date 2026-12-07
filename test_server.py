@@ -760,7 +760,9 @@ def test_premium_profile_name_colour_and_picture():
     assert client.post("/me/name", json={"username": f"look_b_{RUN}"}, headers=a).status_code == 409
     assert client.post("/me/name", json={"username": "no spaces"}, headers=a).status_code == 422
     assert client.post("/me/name", json={"username": f"pilot_{RUN}"}, headers=a).json()["username"] == f"pilot_{RUN}"
-    assert client.post("/me/color", json={"color": "#123456"}, headers=a).status_code == 422
+    for bad in ("red", "#12345", "#1234567", "#12345g", "123456", "", "#" + "1" * 20):
+        assert client.post("/me/color", json={"color": bad}, headers=a).status_code == 422
+    assert client.post("/me/color", json={"color": "#3FA7D6"}, headers=a).json()["color"] == "#3fa7d6"   # any colour
     for h in (a, b):   # both want the same colour: the first seat gets it
         client.post("/me/color", json={"color": "#e040fb"}, headers=h)
     gid = new_game(a)
@@ -775,6 +777,22 @@ def test_premium_profile_name_colour_and_picture():
     client.post("/me/premium", json={"on": False}, headers=a)   # Premium ends: the picture and colour stop showing
     assert client.get(f"/players/{me_id(a)}/avatar").status_code == 404
     assert client.get(f"/games/{gid}", headers=b).json()["players"][0]["color"] == server.SEAT_COLORS[0]
+
+
+def test_own_colours_never_look_alike_in_a_game():
+    def seats(*own):   # None: not Premium
+        return [{"player_id": i, "seat": i, "premium": c is not None, "color": c} for i, c in enumerate(own)]
+
+    assert server.colors(seats("#3fa7d6", None)) == {0: "#3fa7d6", 1: server.SEAT_COLORS[1]}
+    painted = server.colors(seats("#3fa7d6", "#40a8d8"))   # nearly the same: the later seat gets another colour
+    assert painted[0] == "#3fa7d6" and not server.alike(painted[1], ["#3fa7d6"])
+    assert server.colors(seats("#00d0c0", None))[1] != server.SEAT_COLORS[1]   # also when it's only a seat's colour
+    for own in (["#ff5fa2"] * 5, ["#e02424", "#e52a2a", "#ff0000", "#d91e1e", "#ee2222"], [None] * 5):
+        shown = list(server.colors(seats(*own)).values())
+        assert not any(server.alike(c, [d]) for c, d in combinations(shown, 2)), own
+    assert server.colors(seats("blue", None))[0] == server.SEAT_COLORS[0]   # nothing odd from the database
+    # the ready-made colours are far enough apart, so they never push each other aside
+    assert not any(server.alike(c, [d]) for c, d in combinations(server.PALETTE, 2))
 
 
 def test_private_games_and_removing_players():

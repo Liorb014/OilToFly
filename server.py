@@ -1,8 +1,10 @@
 """OilToFly game server: accounts, lobby, saved games, bots, chat and Premium. Rules live in game.py."""
 import base64
+import functools
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
@@ -35,7 +37,9 @@ STAND_IN = "medium"  # the bot that plays for someone who left or was removed
 AUTO = ("bot", "away", "kicked")  # seats a bot plays
 
 SEAT_COLORS = ["#ff5fa2", "#00d1c1", "#ff8a3d", "#a98bff", "#a6e22e"]
-PALETTE = SEAT_COLORS + ["#e040fb", "#4fc3f7", "#ff6f61", "#64ffda", "#7c4dff", "#8d6e63", "#f48fb1"]  # Premium colours
+PALETTE = SEAT_COLORS + ["#e040fb", "#4fc3f7", "#ff6f61", "#64ffda", "#7c4dff", "#8d6e63", "#f48fb1"]  # ready-made Premium colours
+HEX = re.compile(r"#[0-9a-fA-F]{6}")  # a Premium player can also pick any colour of their own
+ALIKE = 18  # colours closer than this (CIE76 difference) look nearly the same; the palette's are all farther apart
 EMOTES = ("clap", "gg", "shock", "laugh", "fire", "cool", "cry", "heart")
 EMOTE_SHOWN = 8  # seconds an emote stays in the game view
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -277,14 +281,37 @@ def presence(person, active, at):
     return "away", None
 
 
+@functools.lru_cache(maxsize=4096)
+def lab(color):
+    """A #rrggbb colour in CIE Lab, where the distance between two colours follows how different they look."""
+    def linear(v):
+        v /= 255
+        return v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+
+    def f(t):
+        return t ** (1 / 3) if t > .008856 else 7.787 * t + 16 / 116
+
+    r, g, b = (linear(int(color[i:i + 2], 16)) for i in (1, 3, 5))
+    x = f((r * .4124 + g * .3576 + b * .1805) / .95047)
+    y = f(r * .2126 + g * .7152 + b * .0722)
+    z = f((r * .0193 + g * .1192 + b * .9505) / 1.08883)
+    return 116 * y - 16, 500 * (x - y), 200 * (y - z)
+
+
+def alike(color, others):
+    return any(math.dist(lab(color), lab(c)) < ALIKE for c in others)
+
+
 def colors(people):
-    """Each seat's colour: a Premium player's own colour unless someone earlier in the seat order has it."""
-    used, out = set(), {}
+    """Each seat's colour: a Premium player's own colour, unless it looks like the colour of someone earlier in the
+    seat order. Then, and for everyone else, the seat's colour or the first one that looks like nobody's before."""
+    used, out = [], {}
     for p in people:
-        mine = p["color"] if p["premium"] and p["color"] in PALETTE else None
-        color = mine if mine and mine not in used else next(
-            c for c in [SEAT_COLORS[p["seat"] % len(SEAT_COLORS)]] + SEAT_COLORS + PALETTE if c not in used)
-        used.add(color)
+        mine = p["color"] if p["premium"] and p["color"] and HEX.fullmatch(p["color"]) else None
+        choices = [SEAT_COLORS[p["seat"] % len(SEAT_COLORS)]] + SEAT_COLORS + PALETTE
+        color = mine if mine and not alike(mine, used) else next(
+            (c for c in choices if not alike(c, used)), None) or next(c for c in choices if c not in used)
+        used.append(color)
         out[p["player_id"]] = color
     return out
 
@@ -443,9 +470,10 @@ def rename(body: NewName, me=Depends(premium_player)):
 
 @app.post("/me/color")
 def recolor(body: Color, me=Depends(premium_player)):
-    if body.color is not None and body.color not in PALETTE:
-        raise HTTPException(422, "Pick one of the colours shown")
-    db.run("UPDATE players SET color = ? WHERE id = ?", (body.color, me["id"]))
+    """One of the palette or any other #rrggbb colour; None goes back to the seat colours."""
+    if body.color is not None and not HEX.fullmatch(body.color):
+        raise HTTPException(422, "That isn't a colour")
+    db.run("UPDATE players SET color = ? WHERE id = ?", (body.color and body.color.lower(), me["id"]))
     return whoami(current_player_by_id(me["id"]))
 
 

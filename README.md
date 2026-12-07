@@ -38,7 +38,7 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - Your tickets list always shows the unfinished tickets first.
 - Whose turn it is shows on a thin strip along the bottom edge of the map, in that player's colour, with the Pass button
   when passing is allowed. When the map is taller than the screen the strip stays in sight at the bottom of the screen.
-- Maps look like a real atlas: real coastlines and country borders (gently stretched so the cities have room), soft country colours, blue sea with shallow water along the coasts. The routes are straight and clean on top: thick lines with a dark edge and big barrels, in strong fuel colours. Names, barrels and lines keep clear gaps (checked by the tests). Other map colours can be picked in Settings.
+- Maps look like a real atlas: real coastlines and country borders (gently stretched so the cities have room), soft country colours, blue sea with shallow water along the coasts. The routes are straight and clean on top: thick lines with a dark edge and big barrels, in strong fuel colours, and a dashed flight line down the middle while a route is free. A bought route is clearly taken: wider and solid, in its owner's colour, inside a white outline, with a big plane on each barrel. Names, barrels and lines keep clear gaps (checked by the tests). Other map colours can be picked in Settings.
 - 3D map (Settings, on by default): the map is seen at an angle, like a board on a table. The land stands on cliffs
   above the sea, city dots are tokens lying on the ground, and barrels, signs and ships stand upright, the nearer ones
   in front. The tilt is mild (0.85) so that name signs don't run into each other; turning it off gives the flat map.
@@ -54,7 +54,9 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - Leaderboard (on the welcome page, open to everyone): each player's best score from all finished games, with wins
   and games played. Games still being played don't count, since points are secret until the end.
 - Map pieces size, in `static/index.html`: `DRUM` sets the barrels (about 38 map pixels across, which fills most of
-  the room `maps.json` keeps around them), `LINE` and `EDGE` the width of a route line's colour and of its dark edge,
+  the room `maps.json` keeps around them) and `PLANE` the plane on a bought route's barrels (it sticks out of the
+  barrel a little), `LINE` and `EDGE` the width of a route line's colour and of its dark edge,
+  `TAKEN_WIDER` and `TAKEN_RIM` how much wider a bought route is and how wide its white outline,
   and `GROW` makes city dots and name signs bigger (now 2 map pixels on every side).
 - Looks: a globe with circling planes on the welcome page; waves and ships in the sea of every map.
 - Bots: in the waiting room the host can add bots at three levels. Easy plays at random; Medium works on its
@@ -70,6 +72,10 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - Premium (free switch while testing, the star button at the top): chat and emotes in games, direct messages,
   your own colour, profile picture and name, private games joined with a code or invite link, removing players
   from games you host (a bot takes their seat), and your own songs (kept only in your browser, heard only by you).
+- Your own colour: one of the ready-made colours, or any colour at all from the rainbow circle (the browser's colour
+  picker). In a game, a player whose colour looks nearly the same as the colour of someone seated before them gets
+  another colour there (`ALIKE` in `server.py`; the ready-made colours are all far enough apart). Names and icons on
+  a dark colour turn white.
 
 ## Files
 - `game.py` rules (numbers such as PLANES and POINTS are at the top)
