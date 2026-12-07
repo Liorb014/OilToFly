@@ -862,15 +862,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self.send(404, {"error": "Not found"})
 
     def do_POST(self):
+        # Read what was sent before answering, even to refuse it: closing a connection with unread data in it resets
+        # the connection, and the other side may then lose the answer.
+        try:
+            length = max(0, min(int(self.headers.get("Content-Length") or 0), 10_000))
+            sent = self.rfile.read(length)
+        except (ValueError, OSError):
+            return self.send(400, {"error": "Bad request"})
         # A web page elsewhere can't send this header to us without our permission, and we never give it.
         origin = self.headers.get("Origin")
         if (not self.allowed() or self.headers.get("X-Control") != "1"
                 or (origin and urlparse(origin).netloc.lower() != (self.headers.get("Host") or "").lower())):
             return self.send(403, {"error": "Not allowed"})
         try:
-            length = min(int(self.headers.get("Content-Length") or 0), 10_000)
-            body = json.loads(self.rfile.read(length) or b"{}")
-        except (ValueError, OSError):
+            body = json.loads(sent or b"{}")
+        except ValueError:
             return self.send(400, {"error": "Bad request"})
         if not isinstance(body, dict):
             return self.send(400, {"error": "Bad request"})
