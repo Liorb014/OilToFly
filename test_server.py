@@ -909,13 +909,34 @@ def test_stats_count_people_playing_now_and_nothing_private(monkeypatch):
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     now = r.json()
     assert now["players"] == before["players"] + 2 and now["rooms"] == before["rooms"] + 1
-    assert set(now) == {"game", "players", "rooms", "waiting", "games_24h", "last_seen", "at"}
+    assert set(now) == {"game", "players", "rooms", "bots", "visitors", "waiting", "games_24h", "last_seen",
+                        "memory_mb", "memory_limit_mb", "at"}
+    assert now["bots"] == before["bots"] + 1 and now["memory_mb"] > 0
     assert "live_a" not in r.text and "Secret plan" not in r.text
     set_seen(gid, me_id(b), server.PLAYING_WINDOW + 5)   # b's screen stopped asking: b is no longer counted
     later = client.get("/stats", headers=OWNER).json()
     assert later["players"] == before["players"] + 1 and later["rooms"] == before["rooms"] + 1
+    assert later["bots"] == before["bots"] + 1
     human_turn(gid, a, me_id(a))
     assert client.get("/stats", headers=OWNER).json()["games_24h"] >= 1
+
+
+def test_visitors_are_open_tabs_beyond_the_players(monkeypatch):
+    monkeypatch.setenv("STATS_KEY", "test-owner-key")
+    with db.transaction(write=True) as con:
+        con.execute("DELETE FROM visitors")
+    assert client.get("/stats", headers=OWNER).json()["visitors"] == 0
+    tabs = [f"tab-{RUN}-{i}" for i in range(3)]
+    for tab in tabs + tabs[:1]:   # the same tab twice counts once
+        assert client.post("/here", json={"id": tab}).status_code == 204
+    for bad in ({"id": "short"}, {"id": "no spaces here"}, {"id": "x" * 65}, {}):
+        assert client.post("/here", json=bad).status_code in (400, 422), bad
+    now = client.get("/stats", headers=OWNER).json()
+    assert now["visitors"] == max(0, 3 - now["players"])
+    with db.transaction(write=True) as con:   # a tab that stopped saying it's open no longer counts
+        con.execute("UPDATE visitors SET seen = ? WHERE id = ?",
+                    ((datetime.now(timezone.utc) - timedelta(seconds=server.HERE_WINDOW + 5)).isoformat(), tabs[0]))
+    assert client.get("/stats", headers=OWNER).json()["visitors"] == max(0, 2 - now["players"])
 
 
 def test_the_activity_page_and_its_files():

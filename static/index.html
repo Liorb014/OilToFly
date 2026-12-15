@@ -2116,6 +2116,20 @@ document.getElementById("out").onclick = () => {
   if (!confirm(t("Sign out? There is no password yet, so you can't get this username back."))) return;
   leaveGame(); store.set("oiltofly", null); token = me = gameId = null; screen = "home"; last = ""; applyMe(); refresh(); };
 
+// Tells the server every 30 seconds while this tab is on screen that the game is open here, so the owner's activity
+// page can count visitors who aren't in a game. Only a random id made for this tab, never the sign-in token.
+(function sayHere() {
+  const make = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36));   // no randomUUID on plain http
+  let id;
+  try { id = sessionStorage.getItem("oiltofly-here") || make(); sessionStorage.setItem("oiltofly-here", id); }
+  catch { id = make(); }
+  let timer = 0;
+  const say = () => fetch("/here", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id}), keepalive:true}).catch(() => {});
+  const sync = () => { clearInterval(timer); timer = 0; if (document.visibilityState === "visible") { say(); timer = setInterval(say, 30000); } };
+  document.addEventListener("visibilitychange", sync);
+  sync();
+})();
+
 applySettings();
 (async () => {
   catalog = await api("/maps");
