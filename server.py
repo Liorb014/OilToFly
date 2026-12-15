@@ -422,16 +422,28 @@ def index():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
 
 
-# ---- How many are playing: numbers only, for the activity page (/live/) and anyone checking ----
+# ---- How many are playing: numbers only, for the owner's activity page (/live/) ----
 PLAYING_WINDOW = AWAY_AFTER + WAIT_FOR_RETURN + 2  # seconds: a screen that asked this recently is still in the game
 LIVE = Path(__file__).parent / "static" / "live"
 LIVE_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript",
               "icon-192.png": "image/png", "icon-512.png": "image/png"}
 
 
-@app.get("/stats")
+def owner_only(authorization: str = Header("")):
+    """The activity numbers are for the owner alone: the request must carry the key in STATS_KEY as
+    'Authorization: Bearer <key>'. With no STATS_KEY set, the numbers are off and the address answers 404."""
+    key = os.environ.get("STATS_KEY", "").strip()
+    if not key:
+        raise HTTPException(404, "Not found")
+    given = authorization[7:].strip() if authorization[:7].lower() == "bearer " else ""
+    if not secrets.compare_digest(given.encode(), key.encode()):
+        raise HTTPException(401, "Wrong key", headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"})
+
+
+@app.get("/stats", dependencies=[Depends(owner_only)])
 def stats():
-    """Who is playing right now, as counts only: never a name, a game's name or a join code, so it can be public.
+    """Who is playing right now, as counts only: never a name, a game's name or a join code.
+    Only the owner can read it (see owner_only); the page at /live/ asks for the key once.
     players: people (not bots) whose game screen asked about a running game in the last PLAYING_WINDOW seconds;
     rooms: the running games they are in (a game left behind stays 'active' forever, so status alone overcounts);
     waiting: public lobbies someone opened in the last hour; games_24h: games with a move in the last 24 hours;
@@ -452,7 +464,7 @@ def stats():
     return JSONResponse({"game": "OilToFly", "players": here["players"], "rooms": here["rooms"],
                          "waiting": waiting["n"], "games_24h": recent["n"], "last_seen": last["at"],
                          "at": at.isoformat()},
-                        headers={"Cache-Control": "no-store", "Access-Control-Allow-Origin": "*"})
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/live")
