@@ -274,6 +274,25 @@ What would help, biggest first:
    around 700 players.
 3. Checking a little less often while a bot is about to move (1 s instead of 0.7 s).
 
+## Old games and the database size
+Neon's free plan stops at 1 GB. Each server process looks once an hour (`cleanup.py`); when the database is 800 MB
+or more, it deletes the oldest quarter of the games nobody plays any more (finished, or untouched for 2 days) with
+their moves, seats and chat, keeps the newest 200 games whatever happens, and writes a line starting with
+`Cleanup:` to the log. Deleted games leave "My games" and the leaderboard. Players' accounts stay.
+
+PostgreSQL reuses the space of deleted rows instead of giving it back, so the size stays the same after a cleanup;
+the next one waits until it has grown 25 MB past the size the last one saw. `python cleanup.py` (with
+`DATABASE_URL` set) shows the size and what a cleanup would delete now, without deleting anything.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CLEANUP_AT_MB` | 800 | Size at which cleanups start |
+| `CLEANUP_STEP_MB` | 25 | Growth past the last cleanup's size before the next one |
+| `CLEANUP_SHARE` | 0.25 | Share of all games deleted in one cleanup (only from the old ones) |
+| `CLEANUP_IDLE_DAYS` | 2 | An unfinished game untouched this long counts as old |
+| `KEEP_GAMES` | 200 | The newest games, never deleted |
+| `CLEANUP_EVERY_MINUTES` | 60 | How often to look; 0 turns it off |
+
 ## Before inviting a crowd
 - [ ] HTTPS works and port 8000 and the database are not reachable from the internet
 - [ ] The server's log doesn't show a limit turning away a proxy's address (see Players' addresses)
@@ -285,7 +304,7 @@ What would help, biggest first:
 ## Known limits
 - No passwords or account recovery. Players who clear their browser lose their account.
 - No way to ban players or filter offensive usernames.
-- Old games are never deleted.
+- Old games are deleted only when the database nears its size limit (see Old games and the database size).
 - Rate limits are counted per server process, so the real limit is higher with more processes.
 - The per-address limits slow a determined abuser down but can't stop one. An IPv6 player counts as their whole /64
   (so everyone on one IPv6 network shares the limits), but someone with a bigger block can switch between /64s. The
