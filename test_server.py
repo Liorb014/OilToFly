@@ -879,27 +879,43 @@ def test_replies_close_the_connection_once_the_pod_is_stopping(monkeypatch, tmp_
     assert reply.json() == {"ok": True} and reply.headers["connection"] == "close"
 
 
-def test_stats_count_people_playing_now_and_nothing_private():
-    before = client.get("/stats").json()
+OWNER = {"Authorization": "Bearer test-owner-key"}
+
+
+def test_stats_are_for_the_owner_only(monkeypatch):
+    monkeypatch.delenv("STATS_KEY", raising=False)
+    assert client.get("/stats", headers=OWNER).status_code == 404   # no key set on the server: the numbers are off
+    monkeypatch.setenv("STATS_KEY", "test-owner-key")
+    for asked in ({}, {"Authorization": "Bearer wrong"}, {"Authorization": "test-owner-key"}, player("live_x")):
+        r = client.get("/stats", headers=asked)
+        assert r.status_code == 401 and "players" not in r.text, asked
+        assert r.headers["www-authenticate"] == "Bearer"
+    r = client.get("/stats", headers=OWNER)
+    assert r.status_code == 200 and "access-control-allow-origin" not in r.headers   # only its own page reads it
+    assert client.get("/stats", headers={"Authorization": "bearer test-owner-key"}).status_code == 200
+
+
+def test_stats_count_people_playing_now_and_nothing_private(monkeypatch):
+    monkeypatch.setenv("STATS_KEY", "test-owner-key")
+    before = client.get("/stats", headers=OWNER).json()
     a, b = player("live_a"), player("live_b")
     gid = new_game(a, name="Secret plan")
     client.post(f"/games/{gid}/join", headers=b)
     client.post(f"/games/{gid}/bots", json={"level": "easy"}, headers=a)   # bots are not players
-    waiting = client.get("/stats").json()
+    waiting = client.get("/stats", headers=OWNER).json()
     assert waiting["waiting"] == before["waiting"] + 1 and waiting["players"] == before["players"]
     client.post(f"/games/{gid}/start", headers=a)
-    r = client.get("/stats")   # no sign-in needed, and any page may read it
-    assert r.status_code == 200 and r.headers["access-control-allow-origin"] == "*"
-    assert r.headers["cache-control"] == "no-store"
+    r = client.get("/stats", headers=OWNER)
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     now = r.json()
     assert now["players"] == before["players"] + 2 and now["rooms"] == before["rooms"] + 1
     assert set(now) == {"game", "players", "rooms", "waiting", "games_24h", "last_seen", "at"}
     assert "live_a" not in r.text and "Secret plan" not in r.text
     set_seen(gid, me_id(b), server.PLAYING_WINDOW + 5)   # b's screen stopped asking: b is no longer counted
-    later = client.get("/stats").json()
+    later = client.get("/stats", headers=OWNER).json()
     assert later["players"] == before["players"] + 1 and later["rooms"] == before["rooms"] + 1
     human_turn(gid, a, me_id(a))
-    assert client.get("/stats").json()["games_24h"] >= 1
+    assert client.get("/stats", headers=OWNER).json()["games_24h"] >= 1
 
 
 def test_the_activity_page_and_its_files():

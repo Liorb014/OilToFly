@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>המשחקים שלי</title>
-<meta name="theme-color" content="#251a4a">
+<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -15,8 +16,13 @@
 <meta name="apple-mobile-web-app-title" content="המשחקים שלי">
 <style>
   /* The activity page: how many are playing in each game right now. Numbers only, no names. */
-  :root { --bg:#251a4a; --panel:#33285e; --ink:#fdf8ff; --muted:#c3bde0; --line:#66559c; --accent:#ffc94d;
-          --on:#4be39a; --off:#8a84a8; --wait:#ffc94d; --bad:#ff7a7a }
+  /* Plain, quiet colors: dark grey by default, light grey when the phone is in light mode. */
+  :root { color-scheme:dark light; --bg:#14171c; --panel:#1c2027; --well:#16191f; --ink:#e8eaed; --muted:#9aa3ad;
+          --line:#2a2f38; --accent:#7cc4ff; --on:#3ecf8e; --off:#5c6570; --wait:#d9b25a; --bad:#ef7f7f }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f4f5f7; --panel:#ffffff; --well:#f1f3f5; --ink:#1d2127; --muted:#5f6873; --line:#dde1e6;
+            --accent:#1f6fc5; --on:#1f9d63; --off:#a3abb4; --wait:#b7860b; --bad:#c9393b }
+  }
   * { box-sizing:border-box }
   html, body { margin:0; background:var(--bg); color:var(--ink) }
   body { font:16px/1.4 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; min-height:100vh;
@@ -32,20 +38,30 @@
   .game { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px }
   .top { display:flex; align-items:center; gap:8px; margin-bottom:10px }
   .dot { width:11px; height:11px; border-radius:50%; background:var(--off); flex:none }
-  .game[data-state="on"] .dot { background:var(--on); box-shadow:0 0 0 4px rgba(75,227,154,.18) }
+  .game[data-state="on"] .dot { background:var(--on); box-shadow:0 0 0 4px rgba(62,207,142,.2) }
   .game[data-state="waking"] .dot, .game[data-state="loading"] .dot { background:var(--wait); animation:pulse 1.2s infinite }
-  .game[data-state="error"] .dot, .game[data-state="old"] .dot { background:var(--bad) }
+  .game[data-state="error"] .dot, .game[data-state="old"] .dot, .game[data-state="denied"] .dot { background:var(--bad) }
   @keyframes pulse { 50% { opacity:.35 } }
   h2 { font-size:18px; margin:0; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
   .play { color:var(--accent); font-size:14px; text-decoration:none; padding:6px 2px; flex:none }
   .nums { display:grid; grid-template-columns:1fr 1fr; gap:8px }
-  .num { background:rgba(0,0,0,.18); border-radius:12px; padding:8px 10px }
+  .num { background:var(--well); border-radius:12px; padding:8px 10px }
   .num b { display:block; font-size:34px; line-height:1.1; font-variant-numeric:tabular-nums }
   .num span { color:var(--muted); font-size:13px }
   .game[data-state="waking"] .num b, .game[data-state="loading"] .num b,
-  .game[data-state="error"] .num b, .game[data-state="old"] .num b { color:var(--off) }
+  .game[data-state="error"] .num b, .game[data-state="old"] .num b, .game[data-state="denied"] .num b { color:var(--off) }
   .note { margin:10px 0 0; color:var(--muted); font-size:13.5px; overflow-wrap:anywhere }
-  .game[data-state="error"] .note, .game[data-state="old"] .note { color:var(--bad) }
+  .game[data-state="error"] .note, .game[data-state="old"] .note, .game[data-state="denied"] .note { color:var(--bad) }
+  #keyform { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:12px }
+  #keyform p { margin:0 0 10px; color:var(--muted); font-size:14.5px }
+  #keyform .wrong { color:var(--bad) }
+  #keyform input { width:100%; font:inherit; font-size:16px; padding:11px 12px; border-radius:12px; margin-bottom:10px;
+                   border:1px solid var(--line); background:var(--well); color:var(--ink); direction:ltr; text-align:left }
+  #keyform button { width:100%; font:inherit; font-weight:600; padding:11px; border-radius:12px; border:0; cursor:pointer;
+                    background:var(--accent); color:var(--bg); min-height:44px }
+  body.locked #games, body.locked #updated, body.locked #refresh, body.locked #forget { display:none }
+  #forget { color:var(--muted); font:inherit; font-size:13px; background:none; border:0; padding:6px 0; cursor:pointer;
+            text-decoration:underline }
   footer { color:var(--muted); font-size:13px; margin-top:4px }
   footer p { margin:0 0 6px }
   @media (max-width:350px) { .num b { font-size:28px } h1 { font-size:20px } }
@@ -60,10 +76,17 @@
     </div>
     <button id="refresh" type="button">רענון</button>
   </header>
+  <form id="keyform" hidden autocomplete="off">
+    <p id="keytext">המספרים כאן רק בשבילך. צריך להקליד את המפתח פעם אחת, והוא נשמר בטלפון הזה.</p>
+    <label for="key" hidden>מפתח</label>
+    <input id="key" name="key" type="password" autocomplete="current-password" spellcheck="false" autocapitalize="off" placeholder="מפתח" required>
+    <button type="submit">כניסה</button>
+  </form>
   <section id="games"></section>
   <footer>
     <p id="updated"></p>
     <p>משחק שאין בו שחקנים 15 דקות נרדם, והפתיחה כאן מעירה אותו. זה לוקח עד דקה, ואז הוא נשאר ער עוד רבע שעה.</p>
+    <button id="forget" type="button">לשכוח את המפתח בטלפון הזה</button>
   </footer>
 </main>
 <template id="card">
@@ -78,7 +101,8 @@
 </template>
 <script>
 "use strict";
-// Each game answers with counts only (players, rooms), never a name or a room code.
+// Each game answers with counts only (players, rooms), never a name or a room code, and only to the owner:
+// every request carries the key from STATS_KEY (typed here once, kept in this phone's storage) in a header.
 // OilToFly serves this page, so its numbers come from the same address.
 const GAMES = [
   { id: "oiltofly", name: "OilToFly", stats: "/stats", play: "/" },
@@ -106,6 +130,24 @@ function ago(iso) {
   }
 }
 const count = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
+
+const KEY = "games-live-key";
+const getKey = () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } };
+const setKey = (k) => { try { k ? localStorage.setItem(KEY, k) : localStorage.removeItem(KEY); } catch {} };
+function lock(wrong) {
+  clearTimeout(timer);
+  document.body.classList.add("locked");
+  const text = document.getElementById("keytext");
+  text.textContent = wrong ? "המפתח לא נכון. אפשר להקליד אותו שוב." : "המספרים כאן רק בשבילך. צריך להקליד את המפתח פעם אחת, והוא נשמר בטלפון הזה.";
+  text.className = wrong ? "wrong" : "";
+  document.getElementById("keyform").hidden = false;
+  document.getElementById("summary").textContent = "צריך מפתח";
+  document.getElementById("key").focus();
+}
+function unlock() {
+  document.body.classList.remove("locked");
+  document.getElementById("keyform").hidden = true;
+}
 
 const box = document.getElementById("games");
 const cards = {};
@@ -145,10 +187,13 @@ async function check(g) {
   const stop = setTimeout(() => ctrl.abort(), GIVE_UP);
   if (!c.data) show(g, "loading", null, "בודק…");
   try {
-    const r = await fetch(g.stats, { cache: "no-store", signal: ctrl.signal });
+    const r = await fetch(g.stats, { cache: "no-store", signal: ctrl.signal, credentials: "omit",
+                                     headers: { Authorization: `Bearer ${getKey()}` } });
+    if (r.status === 401) { c.data = null; return show(g, "denied", null, "המפתח לא מתאים למשחק הזה."); }
     const type = r.headers.get("content-type") || "";
     if (r.status === 404 || !type.includes("json")) {
-      return show(g, "old", null, "המשחק עוד לא עודכן לגרסה שמראה כאן מספרים.");
+      c.data = null;
+      return show(g, "old", null, "המשחק עוד לא מוכן להראות כאן מספרים: חסר בו מפתח, או שהוא בגרסה ישנה.");
     }
     if (!r.ok) throw new Error(String(r.status));
     const d = await r.json();
@@ -162,12 +207,13 @@ async function check(g) {
 }
 
 function summarize() {
-  const ready = Object.values(cards).filter((c) => c.data && !["error", "old"].includes(c.el.dataset.state));
+  const BAD = ["error", "old", "denied"];
+  const ready = Object.values(cards).filter((c) => c.data && !BAD.includes(c.el.dataset.state));
   const players = ready.reduce((n, c) => n + c.data.players, 0);
   const rooms = ready.reduce((n, c) => n + c.data.rooms, 0);
   const el = document.getElementById("summary");
   const settled = Object.values(cards).every((c) => !["loading", "waking"].includes(c.el.dataset.state));
-  const missing = Object.values(cards).filter((c) => ["error", "old"].includes(c.el.dataset.state)).length;
+  const missing = Object.values(cards).filter((c) => BAD.includes(c.el.dataset.state)).length;
   let text;
   if (!ready.length) text = settled ? "לא הצלחתי לבדוק כרגע" : "בודק…";
   else if (!players) text = "אין אף שחקן כרגע";
@@ -179,6 +225,7 @@ function summarize() {
 let busy = false, timer = 0, lastTouch = Date.now();
 async function refreshAll() {
   if (busy) return;
+  if (!getKey()) { if (!document.body.classList.contains("locked")) lock(false); return; }
   busy = true;
   const btn = document.getElementById("refresh");
   btn.disabled = true;
@@ -187,6 +234,11 @@ async function refreshAll() {
   busy = false;
   btn.disabled = false;
   btn.textContent = "רענון";
+  const states = Object.values(cards).map((c) => c.el.dataset.state);
+  if (states.includes("denied") && states.every((s) => ["denied", "error", "old"].includes(s))) {
+    setKey("");          // no game took the key: it was mistyped, so don't keep trying it
+    return lock(true);
+  }
   const t = new Date().toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const going = Date.now() - lastTouch < KEEP_GOING;
   document.getElementById("updated").textContent = going
@@ -204,6 +256,22 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") { wake(); refreshAll(); } else clearTimeout(timer);
 });
 document.addEventListener("pointerdown", wake, { passive: true });
+document.getElementById("keyform").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const k = document.getElementById("key").value.trim();
+  if (!k) return;
+  setKey(k);
+  document.getElementById("key").value = "";
+  unlock();
+  for (const c of Object.values(cards)) c.data = null;
+  wake();
+  refreshAll();
+});
+document.getElementById("forget").addEventListener("click", () => {
+  setKey("");
+  for (const g of GAMES) show(g, "loading", null, "בודק…");
+  lock(false);
+});
 refreshAll();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
