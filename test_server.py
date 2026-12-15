@@ -877,3 +877,37 @@ def test_replies_close_the_connection_once_the_pod_is_stopping(monkeypatch, tmp_
     stopping.checked = 0  # skip the once-a-second wait
     reply = web.get("/ping")
     assert reply.json() == {"ok": True} and reply.headers["connection"] == "close"
+
+
+def test_stats_count_people_playing_now_and_nothing_private():
+    before = client.get("/stats").json()
+    a, b = player("live_a"), player("live_b")
+    gid = new_game(a, name="Secret plan")
+    client.post(f"/games/{gid}/join", headers=b)
+    client.post(f"/games/{gid}/bots", json={"level": "easy"}, headers=a)   # bots are not players
+    waiting = client.get("/stats").json()
+    assert waiting["waiting"] == before["waiting"] + 1 and waiting["players"] == before["players"]
+    client.post(f"/games/{gid}/start", headers=a)
+    r = client.get("/stats")   # no sign-in needed, and any page may read it
+    assert r.status_code == 200 and r.headers["access-control-allow-origin"] == "*"
+    assert r.headers["cache-control"] == "no-store"
+    now = r.json()
+    assert now["players"] == before["players"] + 2 and now["rooms"] == before["rooms"] + 1
+    assert set(now) == {"game", "players", "rooms", "waiting", "games_24h", "last_seen", "at"}
+    assert "live_a" not in r.text and "Secret plan" not in r.text
+    set_seen(gid, me_id(b), server.PLAYING_WINDOW + 5)   # b's screen stopped asking: b is no longer counted
+    later = client.get("/stats").json()
+    assert later["players"] == before["players"] + 1 and later["rooms"] == before["rooms"] + 1
+    human_turn(gid, a, me_id(a))
+    assert client.get("/stats").json()["games_24h"] >= 1
+
+
+def test_the_activity_page_and_its_files():
+    assert client.get("/live", follow_redirects=False).headers["location"] == "/live/"
+    page = client.get("/live/")
+    assert page.status_code == 200 and 'lang="he"' in page.text and "/stats" in page.text
+    for name, kind in server.LIVE_FILES.items():
+        r = client.get(f"/live/{name}")
+        assert r.status_code == 200 and r.headers["content-type"].startswith(kind), name
+    assert client.get("/live/index.html").status_code == 404
+    assert client.get("/live/..%2Fserver.py").status_code == 404

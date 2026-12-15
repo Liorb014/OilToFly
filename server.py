@@ -422,6 +422,55 @@ def index():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
 
 
+# ---- How many are playing: numbers only, for the activity page (/live/) and anyone checking ----
+PLAYING_WINDOW = AWAY_AFTER + WAIT_FOR_RETURN + 2  # seconds: a screen that asked this recently is still in the game
+LIVE = Path(__file__).parent / "static" / "live"
+LIVE_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript",
+              "icon-192.png": "image/png", "icon-512.png": "image/png"}
+
+
+@app.get("/stats")
+def stats():
+    """Who is playing right now, as counts only: never a name, a game's name or a join code, so it can be public.
+    players: people (not bots) whose game screen asked about a running game in the last PLAYING_WINDOW seconds;
+    rooms: the running games they are in (a game left behind stays 'active' forever, so status alone overcounts);
+    waiting: public lobbies someone opened in the last hour; games_24h: games with a move in the last 24 hours;
+    last_seen: when anyone's game screen last asked about a running game."""
+    at = moment()
+    playing = (at - timedelta(seconds=PLAYING_WINDOW)).isoformat()
+    with db.transaction() as con:
+        here = con.one("""SELECT COUNT(*) AS players, COUNT(DISTINCT p.game_id) AS rooms FROM participants p
+            JOIN games g ON g.id = p.game_id JOIN players u ON u.id = p.player_id
+            WHERE g.status = 'active' AND p.kicked = 0 AND (u.bot IS NULL OR u.bot = '') AND p.seen >= ?""",
+                       (playing,))
+        waiting = con.one("""SELECT COUNT(*) AS n FROM games WHERE status = 'waiting' AND private = 0
+            AND created_at >= ?""", ((at - timedelta(hours=1)).isoformat(),))
+        recent = con.one("SELECT COUNT(DISTINCT game_id) AS n FROM moves WHERE created_at >= ?",
+                         ((at - timedelta(hours=24)).isoformat(),))
+        last = con.one("""SELECT MAX(p.seen) AS at FROM participants p JOIN players u ON u.id = p.player_id
+            WHERE u.bot IS NULL OR u.bot = ''""")
+    return JSONResponse({"game": "OilToFly", "players": here["players"], "rooms": here["rooms"],
+                         "waiting": waiting["n"], "games_24h": recent["n"], "last_seen": last["at"],
+                         "at": at.isoformat()},
+                        headers={"Cache-Control": "no-store", "Access-Control-Allow-Origin": "*"})
+
+
+@app.get("/live")
+@app.get("/live/")
+def live_page(request: Request):
+    """The activity page: a web app to add to a phone's home screen (see static/live/)."""
+    if not request.url.path.endswith("/"):  # the service worker only looks after addresses under /live/
+        return Response(status_code=308, headers={"Location": "/live/"})
+    return FileResponse(LIVE / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/live/{name}")
+def live_file(name: str):
+    if name not in LIVE_FILES:
+        raise HTTPException(404, "Not found")
+    return FileResponse(LIVE / name, media_type=LIVE_FILES[name], headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/maps")
 def all_maps():
     return {"colors": maps.COLORS, "maps": {

@@ -1,0 +1,16 @@
+{
+  "name": "המשחקים שלי",
+  "short_name": "המשחקים שלי",
+  "description": "כמה שחקנים וחדרים יש עכשיו ב-OilToFly, ב-Colonist Rush וב-Secret Fingler",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#251a4a",
+  "theme_color": "#251a4a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

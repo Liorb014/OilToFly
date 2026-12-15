@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>המשחקים שלי</title>
+<meta name="theme-color" content="#251a4a">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="המשחקים שלי">
+<style>
+  /* The activity page: how many are playing in each game right now. Numbers only, no names. */
+  :root { --bg:#251a4a; --panel:#33285e; --ink:#fdf8ff; --muted:#c3bde0; --line:#66559c; --accent:#ffc94d;
+          --on:#4be39a; --off:#8a84a8; --wait:#ffc94d; --bad:#ff7a7a }
+  * { box-sizing:border-box }
+  html, body { margin:0; background:var(--bg); color:var(--ink) }
+  body { font:16px/1.4 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; min-height:100vh;
+         padding:max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+                 max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)) }
+  main { max-width:520px; margin:0 auto }
+  header { position:relative; padding-left:96px; margin-bottom:14px; min-height:44px }  /* the page is right to left: the button sits at the left */
+  h1 { font-size:22px; margin:0 0 2px }
+  #summary { margin:0; color:var(--muted); font-size:15px }
+  #refresh { position:absolute; left:0; top:0; width:86px; border:1px solid var(--line); background:var(--panel); color:var(--ink); border-radius:12px;
+             padding:9px 12px; font:inherit; font-size:14px; cursor:pointer; min-height:40px }
+  #refresh:active { transform:scale(.97) }
+  .game { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px }
+  .top { display:flex; align-items:center; gap:8px; margin-bottom:10px }
+  .dot { width:11px; height:11px; border-radius:50%; background:var(--off); flex:none }
+  .game[data-state="on"] .dot { background:var(--on); box-shadow:0 0 0 4px rgba(75,227,154,.18) }
+  .game[data-state="waking"] .dot, .game[data-state="loading"] .dot { background:var(--wait); animation:pulse 1.2s infinite }
+  .game[data-state="error"] .dot, .game[data-state="old"] .dot { background:var(--bad) }
+  @keyframes pulse { 50% { opacity:.35 } }
+  h2 { font-size:18px; margin:0; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .play { color:var(--accent); font-size:14px; text-decoration:none; padding:6px 2px; flex:none }
+  .nums { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+  .num { background:rgba(0,0,0,.18); border-radius:12px; padding:8px 10px }
+  .num b { display:block; font-size:34px; line-height:1.1; font-variant-numeric:tabular-nums }
+  .num span { color:var(--muted); font-size:13px }
+  .game[data-state="waking"] .num b, .game[data-state="loading"] .num b,
+  .game[data-state="error"] .num b, .game[data-state="old"] .num b { color:var(--off) }
+  .note { margin:10px 0 0; color:var(--muted); font-size:13.5px; overflow-wrap:anywhere }
+  .game[data-state="error"] .note, .game[data-state="old"] .note { color:var(--bad) }
+  footer { color:var(--muted); font-size:13px; margin-top:4px }
+  footer p { margin:0 0 6px }
+  @media (max-width:350px) { .num b { font-size:28px } h1 { font-size:20px } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>המשחקים שלי</h1>
+      <p id="summary" aria-live="polite">בודק…</p>
+    </div>
+    <button id="refresh" type="button">רענון</button>
+  </header>
+  <section id="games"></section>
+  <footer>
+    <p id="updated"></p>
+    <p>משחק שאין בו שחקנים 15 דקות נרדם, והפתיחה כאן מעירה אותו. זה לוקח עד דקה, ואז הוא נשאר ער עוד רבע שעה.</p>
+  </footer>
+</main>
+<template id="card">
+  <article class="game" data-state="loading">
+    <div class="top"><span class="dot"></span><h2></h2><a class="play" target="_blank" rel="noopener">למשחק ↗</a></div>
+    <div class="nums">
+      <div class="num"><b class="players">–</b><span>שחקנים עכשיו</span></div>
+      <div class="num"><b class="rooms">–</b><span>חדרים פעילים</span></div>
+    </div>
+    <p class="note">בודק…</p>
+  </article>
+</template>
+<script>
+"use strict";
+// Each game answers with counts only (players, rooms), never a name or a room code.
+// OilToFly serves this page, so its numbers come from the same address.
+const GAMES = [
+  { id: "oiltofly", name: "OilToFly", stats: "/stats", play: "/" },
+  { id: "colonist", name: "Colonist Rush", stats: "https://colonist-rush.onrender.com/api/stats",
+    play: "https://colonist-rush.onrender.com/" },
+  { id: "fingler", name: "Secret Fingler", stats: "https://secret-fingler.onrender.com/api/stats",
+    play: "https://secret-fingler.onrender.com/" },
+];
+const EVERY = 20_000;        // ms between refreshes while the page is on screen
+const KEEP_GOING = 5 * 60_000; // refresh by itself this long after the last open or tap, so a forgotten screen
+                               // doesn't keep the games awake (each answer keeps a free server up 15 more minutes)
+const SLOW = 6_000;          // no answer by then: the game was probably asleep and is waking up
+const GIVE_UP = 90_000;
+
+// Written out by hand: some phones' built-in Hebrew wording adds a stray "(2)" after "לפני שעתיים".
+const UNITS = [[86400, "יום", "יומיים", "ימים"], [3600, "שעה", "שעתיים", "שעות"], [60, "דקה", "שתי דקות", "דקות"]];
+function ago(iso) {
+  if (!iso) return null;
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (!isFinite(s)) return null;
+  if (s < 60) return "לפני פחות מדקה";
+  for (const [size, one, two, many] of UNITS) {
+    const n = Math.floor(s / size);
+    if (n >= 1) return n === 1 ? `לפני ${one}` : n === 2 ? `לפני ${two}` : `לפני ${n} ${many}`;
+  }
+}
+const count = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
+
+const box = document.getElementById("games");
+const cards = {};
+for (const g of GAMES) {
+  const el = document.getElementById("card").content.firstElementChild.cloneNode(true);
+  el.querySelector("h2").textContent = g.name;
+  el.querySelector(".play").href = g.play;
+  box.append(el);
+  cards[g.id] = { el, data: null };
+}
+
+function show(g, state, data, note) {
+  const c = cards[g.id];
+  c.el.dataset.state = state;
+  if (data) c.data = data;
+  const d = c.data;
+  c.el.querySelector(".players").textContent = d ? d.players : "–";
+  c.el.querySelector(".rooms").textContent = d ? d.rooms : "–";
+  c.el.querySelector(".note").textContent = note;
+  summarize();
+}
+
+function details(d) {
+  const bits = [];
+  if (d.waiting) bits.push(count(d.waiting, "לובי אחד פתוח", "לובים פתוחים"));
+  if (typeof d.games_24h === "number") bits.push(d.games_24h ? count(d.games_24h, "משחק אחד ב-24 השעות האחרונות", "משחקים ב-24 השעות האחרונות") : "אין משחקים ב-24 השעות האחרונות");
+  const last = d.players ? null : ago(d.last_seen || d.lastPlayerAt);
+  if (last) bits.push(`שחקן אחרון ${last}`);
+  else if (!d.players && "lastPlayerAt" in d && d.startedAt) bits.push(`אין שחקנים מאז שהשרת עלה ${ago(d.startedAt)}`);
+  return bits.join(" · ") || (d.players ? "משחקים עכשיו" : "אין שחקנים כרגע");
+}
+
+async function check(g) {
+  const c = cards[g.id];
+  const ctrl = new AbortController();
+  const slow = setTimeout(() => show(g, "waking", null, "המשחק ישן ומתעורר עכשיו. זה לוקח עד דקה…"), SLOW);
+  const stop = setTimeout(() => ctrl.abort(), GIVE_UP);
+  if (!c.data) show(g, "loading", null, "בודק…");
+  try {
+    const r = await fetch(g.stats, { cache: "no-store", signal: ctrl.signal });
+    const type = r.headers.get("content-type") || "";
+    if (r.status === 404 || !type.includes("json")) {
+      return show(g, "old", null, "המשחק עוד לא עודכן לגרסה שמראה כאן מספרים.");
+    }
+    if (!r.ok) throw new Error(String(r.status));
+    const d = await r.json();
+    show(g, d.players > 0 ? "on" : "off", d, details(d));
+  } catch (e) {
+    show(g, "error", null, ctrl.signal.aborted ? "המשחק לא ענה דקה וחצי. אפשר לנסות שוב ברענון." : "אין חיבור למשחק כרגע. אפשר לנסות שוב ברענון.");
+  } finally {
+    clearTimeout(slow);
+    clearTimeout(stop);
+  }
+}
+
+function summarize() {
+  const ready = Object.values(cards).filter((c) => c.data && !["error", "old"].includes(c.el.dataset.state));
+  const players = ready.reduce((n, c) => n + c.data.players, 0);
+  const rooms = ready.reduce((n, c) => n + c.data.rooms, 0);
+  const el = document.getElementById("summary");
+  const settled = Object.values(cards).every((c) => !["loading", "waking"].includes(c.el.dataset.state));
+  const missing = Object.values(cards).filter((c) => ["error", "old"].includes(c.el.dataset.state)).length;
+  let text;
+  if (!ready.length) text = settled ? "לא הצלחתי לבדוק כרגע" : "בודק…";
+  else if (!players) text = "אין אף שחקן כרגע";
+  else text = `${count(players, "שחקן אחד", "שחקנים")} ${rooms === 1 ? "בחדר אחד" : `ב-${rooms} חדרים`}`;
+  if (ready.length && missing) text += ` (${count(missing, "משחק אחד לא נבדק", "משחקים לא נבדקו")})`;
+  el.textContent = text;
+}
+
+let busy = false, timer = 0, lastTouch = Date.now();
+async function refreshAll() {
+  if (busy) return;
+  busy = true;
+  const btn = document.getElementById("refresh");
+  btn.disabled = true;
+  btn.textContent = "מרענן…";
+  await Promise.all(GAMES.map(check));
+  busy = false;
+  btn.disabled = false;
+  btn.textContent = "רענון";
+  const t = new Date().toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const going = Date.now() - lastTouch < KEEP_GOING;
+  document.getElementById("updated").textContent = going
+    ? `עודכן ב-${t}. מתעדכן לבד כל 20 שניות בזמן שהדף פתוח.`
+    : `עודכן ב-${t}. הרענון האוטומטי נעצר אחרי 5 דקות, כדי לא להשאיר את המשחקים ערים. אפשר ללחוץ על רענון.`;
+  schedule();
+}
+function schedule() {
+  clearTimeout(timer);
+  if (document.visibilityState === "visible" && Date.now() - lastTouch < KEEP_GOING) timer = setTimeout(refreshAll, EVERY);
+}
+function wake() { lastTouch = Date.now(); }
+document.getElementById("refresh").addEventListener("click", () => { wake(); refreshAll(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") { wake(); refreshAll(); } else clearTimeout(timer);
+});
+document.addEventListener("pointerdown", wake, { passive: true });
+refreshAll();
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

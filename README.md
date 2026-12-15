@@ -90,6 +90,11 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - `k8s/control.ps1` (and `k8s/control/`) the control app: watches the pods live, shows what crashed and why, and fixes
   it from this computer or your phone, by itself in auto mode (see DEPLOY.md)
 - `tools/loadtest.py` hundreds of simulated players at once, to see how many the server can take (see DEPLOY.md)
+- `static/live/` the activity page at `/live/`: how many are playing now in OilToFly, Colonist Rush and Secret Fingler,
+  refreshed every 20 seconds while it is on screen. On a phone, open it and choose **Add to Home Screen** (iPhone: Share
+  menu in Safari; Android: Chrome's menu) to get it as an app. It reads `/stats` here and `/api/stats` on the other two
+  games: counts only, never a name or a join code. Opening it wakes a sleeping free service, which then stays up 15
+  minutes, so it stops refreshing by itself 5 minutes after the last tap.
 
 ## What is saved (SQLite file `oiltofly_v4.db`)
 - The full game, so it survives a server restart.
