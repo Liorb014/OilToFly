@@ -41,6 +41,8 @@ TABLES = [
   id {id}, game_id INTEGER REFERENCES games(id), from_id INTEGER NOT NULL REFERENCES players(id),
   to_id INTEGER REFERENCES players(id), kind TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL,
   seen INTEGER NOT NULL DEFAULT 0)""",
+    # Small notes the server keeps for itself, such as the size the last cleanup saw (cleanup.py).
+    """CREATE TABLE IF NOT EXISTS housekeeping (name TEXT PRIMARY KEY, value TEXT NOT NULL)""",
 ]
 
 # Columns added after the first version; existing databases get them on start.

@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 import bots
+import cleanup
 import db
 import game as rules
 import limits
@@ -75,6 +76,7 @@ class CloseWhenStopping:
 
 
 db.init()
+cleanup.start()  # deletes the oldest games when the database nears its size limit
 app = FastAPI(title="OilToFly game server")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(CloseWhenStopping)

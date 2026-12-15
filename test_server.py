@@ -8,6 +8,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 os.environ["OILTOFLY_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ["CLEANUP_EVERY_MINUTES"] = "0"  # no background cleanup during the tests
 os.environ["RATE_PER_SECOND"] = os.environ["RATE_BURST"] = os.environ["SIGNUPS_PER_HOUR"] = "100000"
 
 import pytest
