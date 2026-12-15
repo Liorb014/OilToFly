@@ -43,6 +43,9 @@ TABLES = [
   seen INTEGER NOT NULL DEFAULT 0)""",
     # Small notes the server keeps for itself, such as the size the last cleanup saw (cleanup.py).
     """CREATE TABLE IF NOT EXISTS housekeeping (name TEXT PRIMARY KEY, value TEXT NOT NULL)""",
+    # Open tabs of the game, for the owner's activity page: a random id each tab makes, and when it last said
+    # it is open (server.py /here). Rows older than a few minutes are deleted as new ones come in.
+    """CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY, seen TEXT NOT NULL)""",
 ]
 
 # Columns added after the first version; existing databases get them on start.

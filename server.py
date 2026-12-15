@@ -424,6 +424,8 @@ def index():
 
 # ---- How many are playing: numbers only, for the owner's activity page (/live/) ----
 PLAYING_WINDOW = AWAY_AFTER + WAIT_FOR_RETURN + 2  # seconds: a screen that asked this recently is still in the game
+HERE_WINDOW = 75  # seconds: a tab says it is open every 30 seconds while on screen (static/index.html)
+VISITOR_ID = re.compile(r"[\w-]{8,64}")
 LIVE = Path(__file__).parent / "static" / "live"
 LIVE_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript",
               "icon-192.png": "image/png", "icon-512.png": "image/png"}
@@ -440,6 +442,43 @@ def owner_only(authorization: str = Header("")):
         raise HTTPException(401, "Wrong key", headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"})
 
 
+def memory_now():
+    """The memory the server uses now and its limit, in MB: the container's own numbers where the host runs one
+    (what Render's Metrics shows), else this process's, with no limit known."""
+    def read(*files):
+        for f in files:
+            try:
+                v = Path(f).read_text().strip()
+            except OSError:
+                continue
+            return int(v) if v.isdigit() and int(v) < 2 ** 50 else None
+        return None
+    used = read("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory/memory.usage_in_bytes")
+    limit = read("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes")
+    if used is None:
+        try:  # resident pages of this process
+            used = int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+        except (OSError, ValueError, IndexError):
+            used = 0
+    mb = lambda b: round(b / 1048576)
+    return {"memory_mb": mb(used), "memory_limit_mb": None if limit is None else mb(limit)}
+
+
+@app.post("/here", status_code=204)
+def tab_is_open(body: dict = Body(...)):
+    """A tab saying it has the game open (static/index.html, every 30 seconds while on screen): a random id only,
+    counted on the owner's activity page as a visitor while it isn't in a game."""
+    tab = str(body.get("id", ""))
+    if not VISITOR_ID.fullmatch(tab):
+        raise HTTPException(400, "Bad id")
+    at = moment()
+    with db.transaction(write=True) as con:
+        con.execute("DELETE FROM visitors WHERE seen < ?", ((at - timedelta(seconds=HERE_WINDOW * 4)).isoformat(),))
+        con.execute("""INSERT INTO visitors (id, seen) VALUES (?, ?)
+            ON CONFLICT (id) DO UPDATE SET seen = excluded.seen""", (tab, at.isoformat()))
+    return Response(status_code=204)
+
+
 @app.get("/stats", dependencies=[Depends(owner_only)])
 def stats():
     """Who is playing right now, as counts only: never a name, a game's name or a join code.
@@ -447,7 +486,8 @@ def stats():
     players: people (not bots) whose game screen asked about a running game in the last PLAYING_WINDOW seconds;
     rooms: the running games they are in (a game left behind stays 'active' forever, so status alone overcounts);
     waiting: public lobbies someone opened in the last hour; games_24h: games with a move in the last 24 hours;
-    last_seen: when anyone's game screen last asked about a running game."""
+    bots: computer players in those running games; visitors: tabs with the game open (see /here) beyond those players;
+    memory_mb / memory_limit_mb: see memory_now; last_seen: when anyone's game screen last asked about a running game."""
     at = moment()
     playing = (at - timedelta(seconds=PLAYING_WINDOW)).isoformat()
     with db.transaction() as con:
@@ -455,6 +495,13 @@ def stats():
             JOIN games g ON g.id = p.game_id JOIN players u ON u.id = p.player_id
             WHERE g.status = 'active' AND p.kicked = 0 AND (u.bot IS NULL OR u.bot = '') AND p.seen >= ?""",
                        (playing,))
+        bots = con.one("""SELECT COUNT(*) AS n FROM participants p JOIN players u ON u.id = p.player_id
+            WHERE p.kicked = 0 AND u.bot IS NOT NULL AND u.bot != '' AND p.game_id IN (
+                SELECT p2.game_id FROM participants p2 JOIN games g ON g.id = p2.game_id
+                JOIN players h ON h.id = p2.player_id WHERE g.status = 'active' AND p2.kicked = 0
+                AND (h.bot IS NULL OR h.bot = '') AND p2.seen >= ?)""", (playing,))
+        tabs = con.one("SELECT COUNT(*) AS n FROM visitors WHERE seen >= ?",
+                       ((at - timedelta(seconds=HERE_WINDOW)).isoformat(),))
         waiting = con.one("""SELECT COUNT(*) AS n FROM games WHERE status = 'waiting' AND private = 0
             AND created_at >= ?""", ((at - timedelta(hours=1)).isoformat(),))
         recent = con.one("SELECT COUNT(DISTINCT game_id) AS n FROM moves WHERE created_at >= ?",
@@ -462,8 +509,9 @@ def stats():
         last = con.one("""SELECT MAX(p.seen) AS at FROM participants p JOIN players u ON u.id = p.player_id
             WHERE u.bot IS NULL OR u.bot = ''""")
     return JSONResponse({"game": "OilToFly", "players": here["players"], "rooms": here["rooms"],
+                         "bots": bots["n"], "visitors": max(0, tabs["n"] - here["players"]),
                          "waiting": waiting["n"], "games_24h": recent["n"], "last_seen": last["at"],
-                         "at": at.isoformat()},
+                         **memory_now(), "at": at.isoformat()},
                         headers={"Cache-Control": "no-store"})
 
 

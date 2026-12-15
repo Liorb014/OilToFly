@@ -44,12 +44,21 @@
   @keyframes pulse { 50% { opacity:.35 } }
   h2 { font-size:18px; margin:0; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
   .play { color:var(--accent); font-size:14px; text-decoration:none; padding:6px 2px; flex:none }
-  .nums { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+  .nums { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px }
   .num { background:var(--well); border-radius:12px; padding:8px 10px }
-  .num b { display:block; font-size:34px; line-height:1.1; font-variant-numeric:tabular-nums }
+  .num b { display:block; font-size:30px; line-height:1.1; font-variant-numeric:tabular-nums }
   .num span { color:var(--muted); font-size:13px }
   .game[data-state="waking"] .num b, .game[data-state="loading"] .num b,
   .game[data-state="error"] .num b, .game[data-state="old"] .num b, .game[data-state="denied"] .num b { color:var(--off) }
+  .server { margin:10px 0 0; display:flex; flex-wrap:wrap; gap:6px 14px; color:var(--muted); font-size:13.5px }
+  .server:empty { display:none }
+  .server .high { color:var(--wait) }
+  .server .full { color:var(--bad) }
+  .meter { display:inline-block; width:56px; height:6px; border-radius:3px; background:var(--well); vertical-align:middle;
+           margin-inline-start:6px; overflow:hidden }
+  .meter i { display:block; height:100%; background:var(--accent) }
+  .high .meter i { background:var(--wait) }
+  .full .meter i { background:var(--bad) }
   .note { margin:10px 0 0; color:var(--muted); font-size:13.5px; overflow-wrap:anywhere }
   .game[data-state="error"] .note, .game[data-state="old"] .note, .game[data-state="denied"] .note { color:var(--bad) }
   #keyform { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:12px }
@@ -85,6 +94,7 @@
   <section id="games"></section>
   <footer>
     <p id="updated"></p>
+    <p>מבקרים הם מי שפתח את המשחק ועוד לא נכנס לחדר. הזיכרון הוא של כל השרת של המשחק, הבוטים כלולים בו.</p>
     <p>משחק שאין בו שחקנים 15 דקות נרדם, והפתיחה כאן מעירה אותו. זה לוקח עד דקה, ואז הוא נשאר ער עוד רבע שעה.</p>
     <button id="forget" type="button">לשכוח את המפתח בטלפון הזה</button>
   </footer>
@@ -93,15 +103,17 @@
   <article class="game" data-state="loading">
     <div class="top"><span class="dot"></span><h2></h2><a class="play" target="_blank" rel="noopener">למשחק ↗</a></div>
     <div class="nums">
-      <div class="num"><b class="players">–</b><span>שחקנים עכשיו</span></div>
-      <div class="num"><b class="rooms">–</b><span>חדרים פעילים</span></div>
+      <div class="num"><b class="players">–</b><span>שחקנים</span></div>
+      <div class="num"><b class="visitors">–</b><span>מבקרים</span></div>
+      <div class="num"><b class="rooms">–</b><span>חדרים</span></div>
     </div>
+    <p class="server"></p>
     <p class="note">בודק…</p>
   </article>
 </template>
 <script>
 "use strict";
-// Each game answers with counts only (players, rooms), never a name or a room code, and only to the owner:
+// Each game answers with counts only (players, visitors, rooms, bots, memory), never a name or a room code, and only to the owner:
 // every request carries the key from STATS_KEY (typed here once, kept in this phone's storage) in a header.
 // OilToFly serves this page, so its numbers come from the same address.
 const GAMES = [
@@ -166,14 +178,44 @@ function show(g, state, data, note) {
   const d = c.data;
   c.el.querySelector(".players").textContent = d ? d.players : "–";
   c.el.querySelector(".rooms").textContent = d ? d.rooms : "–";
+  c.el.querySelector(".visitors").textContent = d && typeof d.visitors === "number" ? d.visitors : "–";
+  server(c.el.querySelector(".server"), d);
   c.el.querySelector(".note").textContent = note;
   summarize();
 }
+
+// Bots and the server's memory, on their own line. An older server leaves them out, and so does the line.
+function server(el, d) {
+  el.textContent = "";
+  if (!d) return;
+  if (typeof d.bots === "number") {
+    const b = document.createElement("span");
+    b.textContent = d.bots ? count(d.bots, "בוט אחד פעיל", "בוטים פעילים") : "אין בוטים פעילים";
+    el.append(b);
+  }
+  const used = d.memory_mb ?? d.memoryMb, limit = d.memory_limit_mb ?? d.memoryLimitMb;
+  if (typeof used === "number") {
+    const m = document.createElement("span");
+    m.textContent = limit ? `זיכרון ${used} מתוך ${limit} MB` : `זיכרון ${used} MB`;
+    if (limit) {
+      const share = Math.min(1, used / limit);
+      if (share >= 0.9) m.className = "full"; else if (share >= 0.75) m.className = "high";
+      const bar = document.createElement("span"), fill = document.createElement("i");
+      bar.className = "meter"; bar.setAttribute("aria-hidden", "true");
+      fill.style.width = `${Math.round(share * 100)}%`;
+      bar.append(fill); m.append(bar);
+    }
+    el.append(m);
+  }
+}
+
+function busyNow(d) { return d.players > 0 || d.visitors > 0; }
 
 function details(d) {
   const bits = [];
   if (d.waiting) bits.push(count(d.waiting, "לובי אחד פתוח", "לובים פתוחים"));
   if (typeof d.games_24h === "number") bits.push(d.games_24h ? count(d.games_24h, "משחק אחד ב-24 השעות האחרונות", "משחקים ב-24 השעות האחרונות") : "אין משחקים ב-24 השעות האחרונות");
+  if (!d.players && d.visitors) bits.push(count(d.visitors, "מבקר אחד בדף הפתיחה", "מבקרים בדף הפתיחה"));
   const last = d.players ? null : ago(d.last_seen || d.lastPlayerAt);
   if (last) bits.push(`שחקן אחרון ${last}`);
   else if (!d.players && "lastPlayerAt" in d && d.startedAt) bits.push(`אין שחקנים מאז שהשרת עלה ${ago(d.startedAt)}`);
@@ -197,7 +239,7 @@ async function check(g) {
     }
     if (!r.ok) throw new Error(String(r.status));
     const d = await r.json();
-    show(g, d.players > 0 ? "on" : "off", d, details(d));
+    show(g, busyNow(d) ? "on" : "off", d, details(d));
   } catch (e) {
     show(g, "error", null, ctrl.signal.aborted ? "המשחק לא ענה דקה וחצי. אפשר לנסות שוב ברענון." : "אין חיבור למשחק כרגע. אפשר לנסות שוב ברענון.");
   } finally {
@@ -211,13 +253,17 @@ function summarize() {
   const ready = Object.values(cards).filter((c) => c.data && !BAD.includes(c.el.dataset.state));
   const players = ready.reduce((n, c) => n + c.data.players, 0);
   const rooms = ready.reduce((n, c) => n + c.data.rooms, 0);
+  const visitors = ready.reduce((n, c) => n + (c.data.visitors || 0), 0);
   const el = document.getElementById("summary");
   const settled = Object.values(cards).every((c) => !["loading", "waking"].includes(c.el.dataset.state));
   const missing = Object.values(cards).filter((c) => BAD.includes(c.el.dataset.state)).length;
   let text;
   if (!ready.length) text = settled ? "לא הצלחתי לבדוק כרגע" : "בודק…";
-  else if (!players) text = "אין אף שחקן כרגע";
-  else text = `${count(players, "שחקן אחד", "שחקנים")} ${rooms === 1 ? "בחדר אחד" : `ב-${rooms} חדרים`}`;
+  else if (!players) text = visitors ? count(visitors, "מבקר אחד, ואין אף שחקן בחדר", "מבקרים, ואין אף שחקן בחדר") : "אין אף שחקן כרגע";
+  else {
+    text = `${count(players, "שחקן אחד", "שחקנים")} ${rooms === 1 ? "בחדר אחד" : `ב-${rooms} חדרים`}`;
+    if (visitors) text += ` ועוד ${count(visitors, "מבקר אחד", "מבקרים")}`;
+  }
   if (ready.length && missing) text += ` (${count(missing, "משחק אחד לא נבדק", "משחקים לא נבדקו")})`;
   el.textContent = text;
 }

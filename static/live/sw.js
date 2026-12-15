@@ -1,6 +1,6 @@
 // Keeps the activity page itself on the phone, so it opens at once, even offline.
 // The numbers are never kept: every check asks the games again.
-const CACHE = "live-v2";
+const CACHE = "live-v3";
 const SHELL = ["./", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

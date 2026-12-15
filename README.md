@@ -91,6 +91,8 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   it from this computer or your phone, by itself in auto mode (see DEPLOY.md)
 - `tools/loadtest.py` hundreds of simulated players at once, to see how many the server can take (see DEPLOY.md)
 - `static/live/` the activity page at `/live/`: how many are playing now in OilToFly, Colonist Rush and Secret Fingler,
+  how many have a game open without being in a room yet (visitors: each open tab says so every 30 seconds, here to
+  `POST /here` with a random id, kept 75 seconds in the `visitors` table), the bots in those rooms and each server's memory,
   refreshed every 20 seconds while it is on screen. On a phone, open it and choose **Add to Home Screen** (iPhone: Share
   menu in Safari; Android: Chrome's menu) to get it as an app. It reads `/stats` here and `/api/stats` on the other two
   games: counts only, never a name or a join code. The numbers are for the owner alone: set the same secret
