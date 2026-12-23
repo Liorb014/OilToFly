@@ -8,10 +8,14 @@ code. Two kinds:
 Someone who drops out and is back within GAP is still in the same entry.
 """
 import functools
+import http.client
+import json
 import logging
+import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -130,6 +134,34 @@ def proven(games, proof):
             return answer.status == 204
     except OSError:  # no answer, or any status from 400 up
         return False
+
+
+class StayHere(urllib.request.HTTPRedirectHandler):
+    """The owner's key goes to the address that was set and nowhere else: a redirect counts as no answer."""
+    def redirect_request(self, *_):
+        return None
+
+
+def kept_elsewhere():
+    """HISTORY_AT: the address of another OilToFly server, with a database of its own, that keeps the history.
+    Empty: this one does."""
+    return os.environ.get("HISTORY_AT", "").strip().rstrip("/")
+
+
+def page_from(address, query, key):
+    """The same page of the history from the server that keeps it, or None. `key`: the header that opened it here."""
+    ask = urllib.request.Request(f"{address}/entries?{query}", headers={"Authorization": key, "X-History-Asked": "1"})
+    try:
+        # It may be asleep and take a minute to wake. The page itself gives up after 90 seconds.
+        with urllib.request.build_opener(StayHere).open(ask, timeout=80) as answer:
+            got = json.load(answer)
+        return {"entries": list(got["entries"]), "more": bool(got["more"])}
+    except urllib.error.HTTPError as e:
+        why = f"it answered {e.code}" + (": its STATS_KEY is another one" if e.code == 401 else "")
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as e:
+        why = type(e).__name__
+    log.warning("No history from %s: %s", address, why)
+    return None
 
 
 def take(sent, at):
