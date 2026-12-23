@@ -1,8 +1,10 @@
 """Database access: PostgreSQL when DATABASE_URL is set, otherwise a local SQLite file."""
 import atexit
 import os
+import random
 import select
 import sqlite3
+import time
 from contextlib import contextmanager
 
 DATABASE_URL = os.getenv("DATABASE_URL", "")
@@ -207,6 +209,30 @@ def run(sql, params=()):
         con.execute(sql, params)
 
 
+SQLITE_START_WAIT = 10  # seconds a starting process keeps trying while others hold the SQLite file
+
+
+def _use_wal():
+    """Switches the SQLite file to write-ahead logging, so reads don't wait for a write.
+
+    Server processes that start together switch the same new file at the same moment. When two of them hold it, each
+    waiting for the other to let go, SQLite tells one "database is locked" at once, whatever its timeout, as waiting
+    would never end. So let go of the file, wait a moment and try again. Any other error still stops the start."""
+    give_up = time.monotonic() + SQLITE_START_WAIT
+    while True:
+        raw = sqlite3.connect(SQLITE_PATH, timeout=1)
+        try:
+            raw.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as error:
+            # The low byte is the kind of error; the rest says more about it (SQLITE_BUSY_RECOVERY, for example).
+            if error.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY or time.monotonic() >= give_up:
+                raise
+        finally:
+            raw.close()
+        time.sleep(random.uniform(0.01, 0.05))  # not the same wait for all, or they would meet again
+
+
 def init():
     """Makes the tables, columns and indexes that are missing, and only those.
 
@@ -215,9 +241,7 @@ def init():
     during a rolling update would then hold up, or deadlock with, the players the old copies are serving.
     CREATE TABLE IF NOT EXISTS takes no lock on a table that exists."""
     if not IS_POSTGRES:
-        raw = sqlite3.connect(SQLITE_PATH)
-        raw.execute("PRAGMA journal_mode = WAL")
-        raw.close()
+        _use_wal()
     id_type = "SERIAL PRIMARY KEY" if IS_POSTGRES else "INTEGER PRIMARY KEY"
     with transaction(write=True) as con:
         if IS_POSTGRES:  # several server copies may start at the same moment
