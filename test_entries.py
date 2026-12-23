@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 os.environ.setdefault("OILTOFLY_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
 os.environ["CLEANUP_EVERY_MINUTES"] = "0"
+os.environ["STATS_LOG_SECONDS"] = "0"
 os.environ["RATE_PER_SECOND"] = os.environ["RATE_BURST"] = os.environ["SIGNUPS_PER_HOUR"] = "100000"
 
 import pytest

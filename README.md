@@ -105,6 +105,9 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   minutes is still the same entry. OilToFly writes its own; the other games send theirs to `POST /entries` with the
   owner's key, or, like Casino 81, with a proof that the game itself confirms when asked. A row has a random id, the
   game and its times, never a name. Rows from before the history began say so in `source` and show as "about"
+- `activity.py` writes `[stats] rooms=N players=M` to the server's log when it starts and whenever either number changes:
+  people (not bots) with a running game on screen, and those games. The other games write the same line. It looks every
+  10 seconds (`STATS_LOG_SECONDS`, 0 turns it off) and leaves the database alone while nobody plays
 
 ## What is saved (SQLite file `oiltofly_v4.db`)
 - The full game, so it survives a server restart.
