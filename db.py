@@ -46,6 +46,12 @@ TABLES = [
     # Open tabs of the game, for the owner's activity page: a random id each tab makes, and when it last said
     # it is open (server.py /here). Rows older than a few minutes are deleted as new ones come in.
     """CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY, seen TEXT NOT NULL)""",
+    # Every entry to the owner's games, for the history on that page (entries.py). Never says who it was.
+    # inside: 1 while they are still in; people: more than 1 only in old rows about a whole group;
+    # source: 'live', or for older entries where they were put together from: 'log', 'games'.
+    """CREATE TABLE IF NOT EXISTS entries (
+  id TEXT PRIMARY KEY, game TEXT NOT NULL, kind TEXT NOT NULL, started TEXT NOT NULL, ended TEXT NOT NULL,
+  inside INTEGER NOT NULL DEFAULT 0, people INTEGER NOT NULL DEFAULT 1, source TEXT NOT NULL DEFAULT 'live')""",
 ]
 
 # Columns added after the first version; existing databases get them on start.
@@ -60,6 +66,8 @@ COLUMNS = [
     ("games", "private", "INTEGER NOT NULL DEFAULT 0"),
     ("games", "code", "TEXT"),
     ("games", "rematch_id", "INTEGER"),
+    ("players", "entry", "TEXT"),  # the player's latest row in entries
+    ("visitors", "entry", "TEXT"),  # this tab's row in entries, or 'played' once it has been in a game
 ]
 
 # Made after COLUMNS, as an index may use an added column.
@@ -70,6 +78,7 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS participants_player ON participants (player_id)",
     "CREATE INDEX IF NOT EXISTS messages_game ON messages (game_id, id)",
     "CREATE INDEX IF NOT EXISTS messages_to ON messages (to_id, from_id, id)",
+    "CREATE INDEX IF NOT EXISTS entries_started ON entries (started)",
 ]
 
 _pool = None

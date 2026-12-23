@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="המשחקים שלי">
 <style>
-  /* The activity page: how many are playing in each game right now. Numbers only, no names. */
+  /* The activity page: how many are playing in each game right now, and the history of entries. No names. */
   /* Plain, quiet colors: dark grey by default, light grey when the phone is in light mode. */
   :root { color-scheme:dark light; --bg:#14171c; --panel:#1c2027; --well:#16191f; --ink:#e8eaed; --muted:#9aa3ad;
           --line:#2a2f38; --accent:#7cc4ff; --on:#3ecf8e; --off:#5c6570; --wait:#d9b25a; --bad:#ef7f7f }
@@ -68,7 +68,32 @@
                    border:1px solid var(--line); background:var(--well); color:var(--ink); direction:ltr; text-align:left }
   #keyform button { width:100%; font:inherit; font-weight:600; padding:11px; border-radius:12px; border:0; cursor:pointer;
                     background:var(--accent); color:var(--bg); min-height:44px }
-  body.locked #games, body.locked #updated, body.locked #refresh, body.locked #forget { display:none }
+  body.locked #games, body.locked #tabs, body.locked #history, body.locked #updated, body.locked #refresh,
+  body.locked #forget { display:none }
+  body[data-tab="now"] #history, body[data-tab="now"] .then, body[data-tab="history"] #games, body[data-tab="history"] .live { display:none }
+  .pick { display:flex; gap:6px; margin:0 0 10px; overflow-x:auto; scrollbar-width:none }
+  .pick::-webkit-scrollbar { display:none }
+  .pick button { flex:none; border:1px solid var(--line); background:none; color:var(--muted); border-radius:999px; font:inherit;
+                 font-size:14.5px; padding:8px 13px; min-height:40px; cursor:pointer; white-space:nowrap }
+  .pick button[aria-pressed="true"] { background:var(--panel); color:var(--ink); border-color:var(--accent) }
+  #tabs { background:var(--well); border:1px solid var(--line); border-radius:14px; padding:4px; margin-bottom:14px }
+  #tabs button { flex:1; border:0; border-radius:10px; font-size:15.5px }
+  #tabs button[aria-pressed="true"] { background:var(--panel); font-weight:600; box-shadow:0 0 0 1px var(--line) }
+  .day { display:flex; justify-content:space-between; gap:10px; margin:18px 4px 8px; font-size:15px; font-weight:600 }
+  .day span { color:var(--muted); font-weight:400; font-size:14px }
+  .entries { list-style:none; margin:0; padding:0; background:var(--panel); border:1px solid var(--line); border-radius:16px }
+  .entries li { display:grid; grid-template-columns:1fr auto; gap:1px 12px; padding:11px 14px; border-top:1px solid var(--line) }
+  .entries li:first-child { border-top:0 }
+  .entries b { font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .entries .long { text-align:left; font-variant-numeric:tabular-nums }
+  .entries small { color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums }
+  .entries small:last-child { text-align:left }
+  .entries .in { color:var(--on); font-weight:600 }
+  #said { color:var(--muted); margin:14px 4px; font-size:14.5px }
+  #said.bad { color:var(--bad) }
+  #said:empty { display:none }
+  #more { width:100%; margin-top:12px; border:1px solid var(--line); background:var(--panel); color:var(--ink); border-radius:12px;
+          font:inherit; min-height:44px; cursor:pointer }
   #forget { color:var(--muted); font:inherit; font-size:13px; background:none; border:0; padding:6px 0; cursor:pointer;
             text-decoration:underline }
   footer { color:var(--muted); font-size:13px; margin-top:4px }
@@ -76,7 +101,7 @@
   @media (max-width:350px) { .num b { font-size:28px } h1 { font-size:20px } }
 </style>
 </head>
-<body>
+<body data-tab="now">
 <main>
   <header>
     <div>
@@ -91,11 +116,24 @@
     <input id="key" name="key" type="password" autocomplete="current-password" spellcheck="false" autocapitalize="off" placeholder="מפתח" required>
     <button type="submit">כניסה</button>
   </form>
+  <nav id="tabs" class="pick" aria-label="מה להראות">
+    <button type="button" data-tab="now">עכשיו</button><button type="button" data-tab="history">היסטוריה</button>
+  </nav>
   <section id="games"></section>
+  <section id="history">
+    <div class="pick" id="kinds" role="group" aria-label="שחקנים או מבקרים"></div>
+    <div class="pick" id="which" role="group" aria-label="איזה משחק"></div>
+    <p id="said" aria-live="polite"></p>
+    <div id="days"></div>
+    <button id="more" type="button" hidden>עוד כניסות</button>
+  </section>
   <footer>
-    <p id="updated"></p>
-    <p>מבקרים הם מי שפתח את המשחק ועוד לא נכנס לחדר. הזיכרון הוא של כל השרת של המשחק, הבוטים כלולים בו.</p>
-    <p>משחק שאין בו שחקנים 15 דקות נרדם, והפתיחה כאן מעירה אותו. זה לוקח עד דקה, ואז הוא נשאר ער עוד רבע שעה.</p>
+    <p class="then"><b>שחקן:</b> מי שנכנס לחדר, ובקזינו מי שהתחבר. <b>מבקר:</b> מי שפתח את המשחק ולא נכנס לחדר.</p>
+    <p class="then">מי שהתנתק וחזר תוך שתי דקות נספר ככניסה אחת. בוטים לא נספרים, ושמות לא נשמרים.</p>
+    <p class="then">״בערך״ מסמן כניסות מלפני שההיסטוריה התחילה, לפי יומן השרת או לפי המהלכים במשחק.</p>
+    <p id="updated" class="live"></p>
+    <p class="live">מבקרים הם מי שפתח את המשחק ועוד לא נכנס לחדר. הזיכרון הוא של כל השרת של המשחק, הבוטים כלולים בו.</p>
+    <p class="live">משחק שאין בו שחקנים 15 דקות נרדם, והפתיחה כאן מעירה אותו. זה לוקח עד דקה, ואז הוא נשאר ער עוד רבע שעה.</p>
     <button id="forget" type="button">לשכוח את המפתח בטלפון הזה</button>
   </footer>
 </main>
@@ -256,6 +294,7 @@ function summarize() {
   const players = ready.reduce((n, c) => n + c.data.players, 0);
   const rooms = ready.reduce((n, c) => n + c.data.rooms, 0);
   const visitors = ready.reduce((n, c) => n + (c.data.visitors || 0), 0);
+  if (document.body.dataset.tab !== "now") return;  // the history says something else there
   const el = document.getElementById("summary");
   const settled = Object.values(cards).every((c) => !["loading", "waking"].includes(c.el.dataset.state));
   const missing = Object.values(cards).filter((c) => BAD.includes(c.el.dataset.state)).length;
@@ -268,6 +307,119 @@ function summarize() {
   }
   if (ready.length && missing) text += ` (${count(missing, "משחק אחד לא נבדק", "משחקים לא נבדקו")})`;
   el.textContent = text;
+}
+
+// ---- The history: when each entry started and how long it lasted. OilToFly keeps it for all the games, so looking
+// at it wakes no other game. ----
+const KINDS = [["player", "שחקנים"], ["visitor", "מבקרים"]];
+const shown = { kind: "player", game: "", rows: [], more: false, asked: 0 };
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+const say = (text, bad) => { const p = document.getElementById("said"); p.textContent = text; p.className = bad ? "bad" : ""; };
+const nameOf = (id) => GAMES.find((g) => g.id === id)?.name || id;
+const clock = (d) => d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
+
+function lasted(ms) {
+  const all = Math.round(ms / 60000), h = Math.floor(all / 60), m = all % 60;
+  if (ms < 60000) return "פחות מדקה";
+  const hours = h === 1 ? "שעה" : h === 2 ? "שעתיים" : `${h} שעות`;
+  if (!h) return m === 1 ? "דקה" : m === 2 ? "שתי דקות" : `${m} דקות`;
+  return m ? `${hours} ${m === 1 ? "ודקה" : m === 2 ? "ושתי דקות" : `ו-${m} דקות`}` : hours;
+}
+function dayName(d) {
+  const at = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.toDateString(); };
+  if (d.toDateString() === at(0)) return "היום";
+  if (d.toDateString() === at(1)) return "אתמול";
+  const year = d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" };
+  return d.toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "long", ...year });
+}
+function entryRow(e) {
+  const from = new Date(e.start), to = e.now ? new Date() : new Date(e.end), long = Math.max(0, to - from);
+  const li = el("li");
+  li.append(el("b", nameOf(e.game)));
+  li.append(el("span", !e.exact && !long ? "משך לא ידוע" : e.exact || long < 60000 ? lasted(long) : `בערך ${lasted(long)}`, "long"));
+  li.append(el("small", e.now || clock(from) === clock(to) ? clock(from) : `${clock(from)} עד ${clock(to)}`));
+  li.append(e.now ? el("small", "בפנים עכשיו", "in") : el("small", e.people > 1 ? `עד ${e.people} שחקנים יחד` : ""));
+  return li;
+}
+function drawHistory() {
+  for (const [box, value] of [["kinds", shown.kind], ["which", shown.game]])
+    for (const b of document.getElementById(box).children) b.setAttribute("aria-pressed", String(b.value === value));
+  const days = document.getElementById("days"), groups = [];
+  for (const e of shown.rows) {
+    const day = dayName(new Date(e.start));
+    if (groups.at(-1)?.day !== day) groups.push({ day, rows: [] });
+    groups.at(-1).rows.push(e);
+  }
+  days.textContent = "";
+  groups.forEach((g, i) => {
+    const head = el("h2", g.day, "day"), list = el("ul", "", "entries");
+    // The oldest day on screen may go on in the next page, so its count waits.
+    if (!(shown.more && i === groups.length - 1)) head.append(el("span", count(g.rows.length, "כניסה אחת", "כניסות")));
+    list.append(...g.rows.map(entryRow));
+    days.append(head, list);
+  });
+  document.getElementById("more").hidden = !shown.more;
+}
+async function loadHistory(older) {
+  if (!getKey()) return lock(false);
+  const mine = ++shown.asked, late = () => mine !== shown.asked;
+  const q = new URLSearchParams({ kind: shown.kind });
+  if (shown.game) q.set("game", shown.game);
+  if (older) q.set("before", shown.rows.at(-1).start);
+  if (!shown.rows.length) say("טוען…");
+  const slow = setTimeout(() => { if (!late()) say("השרת ישן ומתעורר עכשיו. זה לוקח עד דקה…"); }, SLOW);
+  try {
+    const r = await fetch(`/entries?${q}`, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(GIVE_UP),
+                                              headers: { Authorization: `Bearer ${getKey()}` } });
+    if (late()) return;
+    if (r.status === 401) { setKey(""); return lock(true); }
+    if (!r.ok) throw new Error(String(r.status));
+    const got = await r.json();
+    if (late()) return;
+    shown.rows = older ? shown.rows.concat(got.entries) : got.entries;
+    shown.more = got.more;
+    say(shown.rows.length ? "" : `עוד אין כניסות של ${shown.kind === "player" ? "שחקנים" : "מבקרים"}${shown.game ? ` ב-${nameOf(shown.game)}` : ""}.`);
+    drawHistory();
+    if (!older) lastEntry();
+  } catch {
+    if (!late()) say("לא הצלחתי להביא את ההיסטוריה כרגע. אפשר לנסות שוב ברענון.", true);
+  } finally {
+    clearTimeout(slow);
+  }
+}
+function lastEntry() {
+  const e = shown.rows[0], who = shown.kind === "player" ? "שחקן אחרון" : "מבקר אחרון";
+  document.getElementById("summary").textContent = !e ? "אין עדיין כניסות" : `${who}: ${nameOf(e.game)}, ${e.now ? "בפנים עכשיו" : ago(e.end)}`;
+}
+function choose(box, options, set) {
+  document.getElementById(box).append(...options.map(([value, text]) => {
+    const b = el("button", text);
+    b.type = "button"; b.value = value;
+    b.addEventListener("click", () => { set(value); shown.rows = []; shown.more = false; drawHistory(); loadHistory(); });
+    return b;
+  }));
+}
+choose("kinds", KINDS, (v) => { shown.kind = v; });
+choose("which", [["", "כל המשחקים"], ...GAMES.map((g) => [g.id, g.name])], (v) => { shown.game = v; });
+document.getElementById("more").addEventListener("click", () => loadHistory(true));
+
+const tab = () => document.body.dataset.tab;
+function openTab(name) {
+  document.body.dataset.tab = name;
+  for (const b of document.getElementById("tabs").children) b.setAttribute("aria-pressed", String(b.dataset.tab === name));
+  history.replaceState(null, "", name === "history" ? "#history" : location.pathname);
+}
+document.getElementById("tabs").addEventListener("click", (e) => {
+  const name = e.target.dataset?.tab;
+  if (!name || name === tab()) return;
+  openTab(name);
+  document.getElementById("summary").textContent = "בודק…";
+  if (name === "now") summarize();
+  refresh();
+});
+function refresh() {
+  if (tab() === "history") { clearTimeout(timer); return loadHistory(); }
+  return refreshAll();
 }
 
 let busy = false, timer = 0, lastTouch = Date.now();
@@ -296,12 +448,12 @@ async function refreshAll() {
 }
 function schedule() {
   clearTimeout(timer);
-  if (document.visibilityState === "visible" && Date.now() - lastTouch < KEEP_GOING) timer = setTimeout(refreshAll, EVERY);
+  if (tab() === "now" && document.visibilityState === "visible" && Date.now() - lastTouch < KEEP_GOING) timer = setTimeout(refreshAll, EVERY);
 }
 function wake() { lastTouch = Date.now(); }
-document.getElementById("refresh").addEventListener("click", () => { wake(); refreshAll(); });
+document.getElementById("refresh").addEventListener("click", () => { wake(); refresh(); });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") { wake(); refreshAll(); } else clearTimeout(timer);
+  if (document.visibilityState === "visible") { wake(); refresh(); } else clearTimeout(timer);
 });
 document.addEventListener("pointerdown", wake, { passive: true });
 document.getElementById("keyform").addEventListener("submit", (e) => {
@@ -313,14 +465,18 @@ document.getElementById("keyform").addEventListener("submit", (e) => {
   unlock();
   for (const c of Object.values(cards)) c.data = null;
   wake();
-  refreshAll();
+  refresh();
 });
 document.getElementById("forget").addEventListener("click", () => {
   setKey("");
   for (const g of GAMES) show(g, "loading", null, "בודק…");
+  shown.rows = []; shown.more = false;
+  drawHistory();
   lock(false);
 });
-refreshAll();
+openTab(location.hash === "#history" ? "history" : "now");
+drawHistory();
+refresh();
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
