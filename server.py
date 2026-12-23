@@ -17,6 +17,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+import activity
 import bots
 import cleanup
 import db
@@ -37,6 +38,7 @@ TOUCH_EVERY = 2.5  # seconds between "still here" notes, to keep database writes
 BOT_DELAY = 1.2  # seconds between two bot moves, so people can follow them
 STAND_IN = "medium"  # the bot that plays for someone who left or was removed
 AUTO = ("bot", "away", "kicked")  # seats a bot plays
+PLAYING_WINDOW = AWAY_AFTER + WAIT_FOR_RETURN + 2  # seconds: a screen that asked this recently is still in the game
 
 SEAT_COLORS = ["#ff5fa2", "#00d1c1", "#ff8a3d", "#a98bff", "#a6e22e"]
 PALETTE = SEAT_COLORS + ["#e040fb", "#4fc3f7", "#ff6f61", "#64ffda", "#7c4dff", "#8d6e63", "#f48fb1"]  # ready-made Premium colours
@@ -78,6 +80,7 @@ class CloseWhenStopping:
 
 db.init()
 cleanup.start()  # deletes the oldest games when the database nears its size limit
+activity.start(PLAYING_WINDOW)  # writes how many are playing to the log
 app = FastAPI(title="OilToFly game server")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(CloseWhenStopping)
@@ -424,7 +427,6 @@ def index():
 
 
 # ---- How many are playing: numbers only, for the owner's activity page (/live/) ----
-PLAYING_WINDOW = AWAY_AFTER + WAIT_FOR_RETURN + 2  # seconds: a screen that asked this recently is still in the game
 HERE_WINDOW = 75  # seconds: a tab says it is open every 30 seconds while on screen (static/index.html)
 VISITOR_ID = re.compile(r"[\w-]{8,64}")
 LIVE = Path(__file__).parent / "static" / "live"
@@ -491,17 +493,14 @@ def stats():
     bots: computer players in those running games; visitors: tabs with the game open (see /here) beyond those players;
     memory_mb / memory_limit_mb: see memory_now; last_seen: when anyone's game screen last asked about a running game."""
     at = moment()
-    playing = (at - timedelta(seconds=PLAYING_WINDOW)).isoformat()
+    playing = at - timedelta(seconds=PLAYING_WINDOW)
     with db.transaction() as con:
-        here = con.one("""SELECT COUNT(*) AS players, COUNT(DISTINCT p.game_id) AS rooms FROM participants p
-            JOIN games g ON g.id = p.game_id JOIN players u ON u.id = p.player_id
-            WHERE g.status = 'active' AND p.kicked = 0 AND (u.bot IS NULL OR u.bot = '') AND p.seen >= ?""",
-                       (playing,))
+        rooms, players = activity.playing(con, playing)
         bots = con.one("""SELECT COUNT(*) AS n FROM participants p JOIN players u ON u.id = p.player_id
             WHERE p.kicked = 0 AND u.bot IS NOT NULL AND u.bot != '' AND p.game_id IN (
                 SELECT p2.game_id FROM participants p2 JOIN games g ON g.id = p2.game_id
                 JOIN players h ON h.id = p2.player_id WHERE g.status = 'active' AND p2.kicked = 0
-                AND (h.bot IS NULL OR h.bot = '') AND p2.seen >= ?)""", (playing,))
+                AND (h.bot IS NULL OR h.bot = '') AND p2.seen >= ?)""", (playing.isoformat(),))
         tabs = con.one("SELECT COUNT(*) AS n FROM visitors WHERE seen >= ?",
                        ((at - timedelta(seconds=HERE_WINDOW)).isoformat(),))
         waiting = con.one("""SELECT COUNT(*) AS n FROM games WHERE status = 'waiting' AND private = 0
@@ -510,8 +509,8 @@ def stats():
                          ((at - timedelta(hours=24)).isoformat(),))
         last = con.one("""SELECT MAX(p.seen) AS at FROM participants p JOIN players u ON u.id = p.player_id
             WHERE u.bot IS NULL OR u.bot = ''""")
-    return JSONResponse({"game": "OilToFly", "players": here["players"], "rooms": here["rooms"],
-                         "bots": bots["n"], "visitors": max(0, tabs["n"] - here["players"]),
+    return JSONResponse({"game": "OilToFly", "players": players, "rooms": rooms,
+                         "bots": bots["n"], "visitors": max(0, tabs["n"] - players),
                          "waiting": waiting["n"], "games_24h": recent["n"], "last_seen": last["at"],
                          **memory_now(), "at": at.isoformat()},
                         headers={"Cache-Control": "no-store"})
@@ -840,6 +839,8 @@ def stamp(game_id: int, me=Depends(current_player)):
         people = seats(con, game_id)
     mine = member(next((p for p in people if p["player_id"] == me["id"]), None))
     active = game["status"] == "active"
+    if active:
+        activity.asked.set()
     stale = active and (mine["seen"] is None or seconds_since(mine["seen"], at) >= TOUCH_EVERY)
     auto = autoplayed(people, at) if active else {}
     due = bool(auto) and bot_turn(json.loads(game["state"]), auto, game["last_move"], at) is not None
