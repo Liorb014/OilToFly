@@ -1,4 +1,5 @@
 """entries.py: the history of entries to the owner's four games, and how the other games send theirs."""
+import json
 import os
 import secrets
 import tempfile
@@ -201,6 +202,50 @@ def test_a_game_without_the_key_proves_its_entries_are_its_own(clock, monkeypatc
         casino.shutdown()
         casino.server_close()
     assert send(row, headers={"X-Entry-Proof": "p" * 40}) == 401  # the game doesn't answer
+
+
+def test_a_server_whose_history_is_kept_elsewhere_hands_it_on(clock, monkeypatch, caplog):
+    class Keeper(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append((self.path, self.headers["Authorization"], self.headers["X-History-Asked"]))
+            status, body = answers.pop(0)
+            self.send_response(status)
+            if status == 302:
+                self.send_header("Location", f"http://127.0.0.1:{keeper.server_port}/somewhere-else")
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def log_message(self, *_):
+            pass
+    there = {"game": "casino", "start": "2027-03-01T10:00:00.000+00:00", "end": "2027-03-01T10:05:00.000+00:00",
+             "people": 1, "now": False, "exact": True}
+    asked, keeper = [], ThreadingHTTPServer(("127.0.0.1", 0), Keeper)
+    threading.Thread(target=keeper.serve_forever, daemon=True).start()
+    assert send({"id": "entry-0011", "game": "fingler", "kind": "player", "start": ms(clock.at), "end": ms(clock.at)}) == 204
+    monkeypatch.setenv("HISTORY_AT", f" http://127.0.0.1:{keeper.server_port}/ ")
+
+    def ask(query="", **headers):
+        r = client.get(f"/entries{query}", headers={**OWNER, **headers})
+        return r.status_code, r.json()
+    try:
+        answers = [(200, json.dumps({"entries": [there], "more": True}))]
+        assert ask("?kind=player&game=casino&before=2027-03-01T11:00:00.000%2B00:00") == (200, {"entries": [there], "more": True})
+        assert asked == [("/entries?kind=player&game=casino&before=2027-03-01T11:00:00.000%2B00:00", OWNER["Authorization"], "1")]
+        # Only the owner, and only questions that make sense, get as far as the other server.
+        assert client.get("/entries", headers={"Authorization": "Bearer guess"}).status_code == 401
+        assert ask("?kind=names")[0] == 422 and len(asked) == 1
+        # Two servers that point at each other: the one that is asked answers from its own database.
+        assert [r["game"] for r in ask(**{"X-History-Asked": "1"})[1]["entries"]] == ["fingler"] and len(asked) == 1
+        # A trouble there is an error here: never an empty list, never "wrong key", and the key follows no redirect.
+        for bad in ((401, "{}"), (500, "oops"), (302, ""), (200, "<html>waking up</html>"), (200, "[]"), (200, '{"entries": 1, "more": 0}')):
+            answers = [bad]
+            assert ask()[0] == 502, bad
+        assert len(asked) == 7 and "/somewhere-else" not in [a[0] for a in asked]
+        assert "its STATS_KEY is another one" in caplog.text and "test-owner-key" not in caplog.text
+    finally:
+        keeper.shutdown()
+        keeper.server_close()
+    assert ask()[0] == 502  # it doesn't answer at all
 
 
 def test_an_entry_whose_game_went_silent_is_no_longer_now(clock):
