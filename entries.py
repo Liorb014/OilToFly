@@ -143,8 +143,8 @@ class StayHere(urllib.request.HTTPRedirectHandler):
 
 
 def kept_elsewhere():
-    """HISTORY_AT: the address of another OilToFly server, with a database of its own, that keeps the history.
-    Empty: this one does."""
+    """HISTORY_AT: the address of another OilToFly server, with a database of its own, that keeps the history; only
+    the entries to OilToFly on this server are kept here. Empty: this one keeps it all."""
     return os.environ.get("HISTORY_AT", "").strip().rstrip("/")
 
 
@@ -155,6 +155,8 @@ def page_from(address, query, key):
         # It may be asleep and take a minute to wake. The page itself gives up after 90 seconds.
         with urllib.request.build_opener(StayHere).open(ask, timeout=80) as answer:
             got = json.load(answer)
+        for e in got["entries"]:
+            datetime.fromisoformat(e["start"])  # together() goes by it
         return {"entries": list(got["entries"]), "more": bool(got["more"])}
     except urllib.error.HTTPError as e:
         why = f"it answered {e.code}" + (": its STATS_KEY is another one" if e.code == 401 else "")
@@ -162,6 +164,13 @@ def page_from(address, query, key):
         why = type(e).__name__
     log.warning("No history from %s: %s", address, why)
     return None
+
+
+def together(theirs, own, limit):
+    """One page out of two, newest first. Both start at the same place and are up to `limit` long, so what the first
+    `limit` of them all leave out comes on the next page."""
+    rows = sorted(theirs["entries"] + own["entries"], key=lambda e: e["start"], reverse=True)
+    return {"entries": rows[:limit], "more": theirs["more"] or own["more"] or len(rows) > limit}
 
 
 def take(sent, at):

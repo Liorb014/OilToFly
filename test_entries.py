@@ -4,6 +4,7 @@ import os
 import secrets
 import tempfile
 import threading
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -237,15 +238,64 @@ def test_a_server_whose_history_is_kept_elsewhere_hands_it_on(clock, monkeypatch
         # Two servers that point at each other: the one that is asked answers from its own database.
         assert [r["game"] for r in ask(**{"X-History-Asked": "1"})[1]["entries"]] == ["fingler"] and len(asked) == 1
         # A trouble there is an error here: never an empty list, never "wrong key", and the key follows no redirect.
-        for bad in ((401, "{}"), (500, "oops"), (302, ""), (200, "<html>waking up</html>"), (200, "[]"), (200, '{"entries": 1, "more": 0}')):
+        for bad in ((401, "{}"), (500, "oops"), (302, ""), (200, "<html>waking up</html>"), (200, "[]"), (200, '{"entries": 1, "more": 0}'),
+                    (200, '{"entries": [{"game": "casino"}], "more": false}')):
             answers = [bad]
             assert ask()[0] == 502, bad
-        assert len(asked) == 7 and "/somewhere-else" not in [a[0] for a in asked]
+        assert len(asked) == 8 and "/somewhere-else" not in [a[0] for a in asked]
         assert "its STATS_KEY is another one" in caplog.text and "test-owner-key" not in caplog.text
     finally:
         keeper.shutdown()
         keeper.server_close()
     assert ask()[0] == 502  # it doesn't answer at all
+
+
+def test_the_second_server_adds_the_oiltofly_games_played_on_it(clock, monkeypatch):
+    def row(minutes_ago, game, kind="player"):
+        at = entries.stamp(clock.at - timedelta(minutes=minutes_ago))
+        return {"game": game, "start": at, "end": at, "people": 1, "now": False, "exact": True}
+
+    def page_there(address, query, key):
+        """What the server that keeps the history would answer to the same question."""
+        q = dict(urllib.parse.parse_qsl(query))
+        rows = [r for r in there if q.get("game") in (None, r["game"]) and r["start"] < q.get("before", "3")]
+        limit = int(q["limit"])
+        return {"entries": rows[:limit], "more": len(rows) > limit}
+
+    def pages(**query):
+        """All the pages one after the other, as the activity page's "more" button asks for them."""
+        got, more = [], True
+        while more:
+            older = {"before": got[-1][-1]["start"]} if got else {}
+            page = client.get("/entries", params={**query, **older}, headers=OWNER).json()
+            got.append(page["entries"])
+            more = page["more"]
+        return got
+
+    def ago(rows):
+        return [round((clock.at - datetime.fromisoformat(r["start"])).total_seconds() / 60) for r in rows]
+
+    # Here: two players and a visitor of OilToFly, and a row another game sent before it was pointed elsewhere.
+    with db.transaction(write=True) as con:
+        for minutes, game, kind in ((3, "oiltofly", "player"), (6, "oiltofly", "player"), (4, "oiltofly", "visitor"),
+                                    (5, "casino", "player")):
+            entries.begin(con, game, kind, clock.at - timedelta(minutes=minutes))
+    there = [row(m, g) for m, g in ((1, "casino"), (2, "oiltofly"), (5, "casino"), (7, "colonist"), (8, "oiltofly"))]
+    monkeypatch.setenv("HISTORY_AT", "http://127.0.0.1:9")
+    monkeypatch.setattr(entries, "page_from", page_there)
+    whole = [1, 2, 3, 5, 6, 7, 8]
+    assert [ago(p) for p in pages(kind="player", limit=100)] == [whole]
+    for limit in range(1, 8):  # whatever the size of a page, nothing is missing and nothing comes twice
+        got = pages(kind="player", limit=limit)
+        assert [m for p in got for m in ago(p)] == whole and all(len(p) == limit for p in got[:-1]), limit
+    assert ago(pages(kind="player", game="oiltofly", limit=2)[0]) == [2, 3]
+    assert ago(pages(kind="player", game="casino", limit=9)[0]) == [1, 5]  # the row that is kept there, not the one here
+    there.clear()
+    assert [r["game"] for r in pages(kind="visitor", limit=9)[0]] == ["oiltofly"]
+    # The server that keeps the history gets only what is here, without asking back.
+    monkeypatch.setattr(entries, "page_from", None)
+    r = client.get("/entries", headers={**OWNER, "X-History-Asked": "1"})
+    assert ago(r.json()["entries"]) == [3, 5, 6]
 
 
 def test_an_entry_whose_game_went_silent_is_no_longer_now(clock):

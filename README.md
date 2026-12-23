@@ -106,8 +106,8 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   owner's key, or, like Casino 81, with a proof that the game itself confirms when asked. A row has a random id, the
   game and its times, never a name. Rows from before the history began say so in `source` and show as "about"
   A second OilToFly server with a database of its own can show the same list: set `HISTORY_AT` on it to the address of the
-  server that keeps the history (both need the same `STATS_KEY`). It then fetches the list from there; games played on
-  the second server itself are not in it
+  server that keeps the history (both need the same `STATS_KEY`). It then fetches the list from there and adds the
+  OilToFly games played on the second server itself, which only this second list shows
 - `activity.py` writes `[stats] rooms=N players=M` to the server's log when it starts and whenever either number changes:
   people (not bots) with a running game on screen, and those games. The other games write the same line. It looks every
   10 seconds (`STATS_LOG_SECONDS`, 0 turns it off) and leaves the database alone while nobody plays
