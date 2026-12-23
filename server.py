@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 import bots
 import cleanup
 import db
+import entries
 import game as rules
 import limits
 import maps
@@ -467,15 +468,16 @@ def memory_now():
 @app.post("/here", status_code=204)
 def tab_is_open(body: dict = Body(...)):
     """A tab saying it has the game open (static/index.html, every 30 seconds while on screen): a random id only,
-    counted on the owner's activity page as a visitor while it isn't in a game."""
+    counted on the owner's activity page as a visitor while it isn't in a game. playing: a game is open in the tab."""
     tab = str(body.get("id", ""))
     if not VISITOR_ID.fullmatch(tab):
         raise HTTPException(400, "Bad id")
     at = moment()
     with db.transaction(write=True) as con:
         con.execute("DELETE FROM visitors WHERE seen < ?", ((at - timedelta(seconds=HERE_WINDOW * 4)).isoformat(),))
-        con.execute("""INSERT INTO visitors (id, seen) VALUES (?, ?)
-            ON CONFLICT (id) DO UPDATE SET seen = excluded.seen""", (tab, at.isoformat()))
+        entry = entries.tab_here(con, tab, body.get("playing") is True, at)
+        con.execute("""INSERT INTO visitors (id, seen, entry) VALUES (?, ?, ?)
+            ON CONFLICT (id) DO UPDATE SET seen = excluded.seen, entry = excluded.entry""", (tab, at.isoformat(), entry))
     return Response(status_code=204)
 
 
@@ -513,6 +515,41 @@ def stats():
                          "waiting": waiting["n"], "games_24h": recent["n"], "last_seen": last["at"],
                          **memory_now(), "at": at.isoformat()},
                         headers={"Cache-Control": "no-store"})
+
+
+class SentEntry(BaseModel):
+    """An entry as another game sends it; times in milliseconds since 1970."""
+    id: str = Field(pattern=r"^[\w-]{8,64}$")
+    game: str = Field(pattern=f"^({'|'.join(entries.SENDERS)})$")
+    kind: str = Field("visitor", pattern="^(player|visitor)$")
+    start: int = Field(0, ge=0, le=2 ** 42)
+    end: int = Field(0, ge=0, le=2 ** 42)
+    inside: bool = False  # still in, as far as the game knows
+    drop: bool = False  # a visitor who went into a room: forget the visitor row
+
+
+class SentEntries(BaseModel):
+    entries: list[SentEntry] = Field(max_length=200)
+
+
+@app.post("/entries", status_code=204)
+def take_entries(body: SentEntries, authorization: str = Header(""), x_entry_proof: str = Header("")):
+    """The other games send their entries here as they happen (see entries.py), with the owner's key, or with a proof
+    that the game itself confirms."""
+    if authorization or not x_entry_proof:
+        owner_only(authorization)
+    elif not entries.proven((e.game for e in body.entries), x_entry_proof):
+        raise HTTPException(401, "Not proven")
+    entries.take(body.entries, moment())
+    return Response(status_code=204)
+
+
+@app.get("/entries", dependencies=[Depends(owner_only)])
+def entry_history(kind: str = Query("player", pattern="^(player|visitor)$"),
+                  game: str | None = Query(None, pattern=f"^({'|'.join(entries.GAMES)})$"),
+                  before: datetime | None = None, limit: int = Query(100, ge=1, le=500)):
+    """Entries to the four games, newest first: when each started and ended, never who it was. Only for the owner."""
+    return JSONResponse(entries.page(moment(), kind, game, before, limit), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/live")
@@ -818,6 +855,8 @@ def stamp(game_id: int, me=Depends(current_player)):
     elif stale:  # just "still here": one statement on its own. The read above stands, with this seat seen now.
         db.run(TOUCH, (at.isoformat(), game_id, me["id"]))
         mine["seen"] = at.isoformat()
+    if game["status"] != "finished":
+        entries.player_here(me["id"], at)
     states = "".join(presence(p, active, at)[0][0] for p in people)
     return {"stamp": f"{game['version']}.{len(people)}.{game['status']}.{game['map']}.{game['length']}."
                      f"{states}.{game['said']}.{game['rematch_id']}"}
@@ -833,6 +872,7 @@ def leave(game_id: int, body: dict | None = Body(None), authorization: str = Hea
         require_member(con, game_id, me["id"])
         if game["status"] == "active":  # counts as gone right away; the others still wait for them
             touch(con, game_id, me["id"], moment() - timedelta(seconds=AWAY_AFTER))
+    entries.player_left(me["id"], moment())
     return {"ok": True}
 
 

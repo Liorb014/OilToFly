@@ -99,6 +99,12 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   `STATS_KEY` on each game's server (without it, those addresses answer 404) and type it into the page once; it stays
   on that phone and goes in an `Authorization: Bearer` header, never in the address. Opening it wakes a sleeping free service, which then stays up 15
   minutes, so it stops refreshing by itself 5 minutes after the last tap.
+  Its **history** tab (`/live/#history`) lists every entry to the four games: when it started and how long it lasted.
+- `entries.py` that history, one row an entry in the `entries` table: players (someone in a room; here, with a game open
+  from its waiting room on) and visitors (someone who opened a game and never went into a room). Being back within two
+  minutes is still the same entry. OilToFly writes its own; the other games send theirs to `POST /entries` with the
+  owner's key, or, like Casino 81, with a proof that the game itself confirms when asked. A row has a random id, the
+  game and its times, never a name. Rows from before the history began say so in `source` and show as "about"
 
 ## What is saved (SQLite file `oiltofly_v4.db`)
 - The full game, so it survives a server restart.
