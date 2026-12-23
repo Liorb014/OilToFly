@@ -90,11 +90,11 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - `k8s/control.ps1` (and `k8s/control/`) the control app: watches the pods live, shows what crashed and why, and fixes
   it from this computer or your phone, by itself in auto mode (see DEPLOY.md)
 - `tools/loadtest.py` hundreds of simulated players at once, to see how many the server can take (see DEPLOY.md)
-- `static/live/` the activity page at `/live/`: how many are playing now in OilToFly, Colonist Rush and Secret Fingler,
+- `static/live/` the activity page at `/live/`: how many are playing now in OilToFly, Colonist Rush, Secret Fingler and Casino 81,
   how many have a game open without being in a room yet (visitors: each open tab says so every 30 seconds, here to
   `POST /here` with a random id, kept 75 seconds in the `visitors` table), the bots in those rooms and each server's memory,
   refreshed every 20 seconds while it is on screen. On a phone, open it and choose **Add to Home Screen** (iPhone: Share
-  menu in Safari; Android: Chrome's menu) to get it as an app. It reads `/stats` here and `/api/stats` on the other two
+  menu in Safari; Android: Chrome's menu) to get it as an app. It reads `/stats` here and `/api/stats` on the other
   games: counts only, never a name or a join code. The numbers are for the owner alone: set the same secret
   `STATS_KEY` on each game's server (without it, those addresses answer 404) and type it into the page once; it stays
   on that phone and goes in an `Authorization: Bearer` header, never in the address. Opening it wakes a sleeping free service, which then stays up 15
