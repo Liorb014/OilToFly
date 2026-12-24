@@ -1,7 +1,7 @@
 // Keeps the activity page itself on the phone, so it opens at once, even offline, and shows the notifications that
 // OilToFly's server sends when someone goes into a game (push.py there).
 // The numbers are never kept: every check asks the games again.
-const CACHE = "leads-v4";
+const CACHE = "leads-v5";
 const SHELL = ["./", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

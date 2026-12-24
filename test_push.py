@@ -242,6 +242,25 @@ def test_trouble_with_notifications_never_loses_an_entry(phones, monkeypatch):
     assert db.one("SELECT COUNT(*) AS n FROM entries")["n"] == 2
 
 
+def test_while_the_app_takes_them_browsers_get_nothing(phones):
+    browser, app = phones("a"), phones("the-app")
+    assert not push.in_app() and len(push.phones()) == 2  # turned on in the app, but nothing has arrived there yet
+    push.add(**app.keys, app=True)
+    push.entered("casino", "Avi", NOW, "entry-1")
+    assert push.in_app() and (len(browser.got), len(app.got)) == (0, 1)
+    push.add(**browser.keys)  # its page was opened again
+    app.answers = [503] * len(push.TRIES)  # a trouble on the way is no reason to go back to the browser
+    push.entered("casino", "Dana", NOW, "entry-2")
+    assert (len(browser.got), len(app.got)) == (0, 1)
+    app.answers = [410]  # the app was taken off the phone: this very entry shows in the browser
+    push.entered("casino", "Gil", NOW, "entry-3")
+    assert not push.in_app() and [m["tag"] for m in browser.got] == ["entry-3"] and len(push.phones()) == 1
+    push.add(**app.keys, app=True)
+    push.remove(app.address)  # turned off in the app
+    push.entered("casino", "Noa", NOW, "entry-4")
+    assert len(browser.got) == 2
+
+
 def test_a_thread_of_its_own_sends_them(phones, monkeypatch):
     phone = phones("a")
     monkeypatch.undo()  # the real tell(), and with it the real deliver(): so give it this phone's again

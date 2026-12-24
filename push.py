@@ -125,8 +125,9 @@ def reachable(address):
     return any(host.endswith(s) if s.startswith(".") else host == s for s in SERVICES)
 
 
-def add(address, p256dh, auth):
-    """Turns notifications on for one browser. ValueError: not an address or keys that can work."""
+def add(address, p256dh, auth, app=False):
+    """Turns notifications on for one browser, or for the Game Leads app, which registers with Google as a browser does.
+    ValueError: not an address or keys that can work."""
     if not reachable(address):
         host = re.match(r"https?://([a-z0-9.-]{1,80})", address)  # the host alone: the rest is private to that browser
         log.warning("[push] a browser whose push service isn't on the list: %s", host[1] if host else "no address")
@@ -135,9 +136,10 @@ def add(address, p256dh, auth):
         raise ValueError("not a browser's key")
     ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), unb64(p256dh))
     with db.transaction(write=True) as con:
-        con.execute("""INSERT INTO phones (address, p256dh, auth, owner, added) VALUES (?,?,?,?,?)
+        con.execute("""INSERT INTO phones (address, p256dh, auth, owner, added, app) VALUES (?,?,?,?,?,?)
             ON CONFLICT (address) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, owner = excluded.owner,
-            added = excluded.added""", (address, p256dh, auth, owner(), datetime.now(timezone.utc).isoformat()))
+            added = excluded.added, app = excluded.app""",
+                    (address, p256dh, auth, owner(), datetime.now(timezone.utc).isoformat(), int(app)))
         con.execute("""DELETE FROM phones WHERE address NOT IN
             (SELECT address FROM phones ORDER BY added DESC, address LIMIT ?)""", (PHONES,))
 
@@ -147,7 +149,15 @@ def remove(address):
 
 
 def phones():
-    return db.rows("SELECT address, p256dh, auth FROM phones WHERE owner = ? ORDER BY added", (owner(),))
+    """Who gets the messages now. Every entry should show once on the owner's phone: so while the app takes them, the
+    browsers don't get them. They stay on the list, for when it no longer does."""
+    return db.rows("""SELECT address, p256dh, auth FROM phones WHERE owner = ?
+        AND app = (SELECT MAX(app) FROM phones WHERE owner = ?) ORDER BY added""", (owner(), owner()))
+
+
+def in_app():
+    """Whether the app takes them, and not the browsers."""
+    return db.one("SELECT 1 AS x FROM phones WHERE owner = ? AND app = 1", (owner(),)) is not None
 
 
 # ---- Sending ----
@@ -195,8 +205,12 @@ def loop():
 
 def pass_on(message):
     try:
-        for phone in phones():
-            send(phone, message)
+        asked = set()
+        # Again after that: if the app turned out to be gone from the phone, this very message goes to the browsers.
+        while left := [phone for phone in phones() if phone["address"] not in asked]:
+            for phone in left:
+                asked.add(phone["address"])
+                send(phone, message)
     except Exception:  # one message that fails must never stop the next ones
         log.exception("[push] a notification was missed")
 

@@ -324,11 +324,14 @@ def test_only_the_owner_turns_notifications_on_and_off(clock, monkeypatch):
     assert db.rows("SELECT * FROM phones") == []
 
     assert client.get("/push", headers=OWNER).json() == {"key": push.public()}
-    assert client.post("/push", json=phone.keys, headers=OWNER).json() == {"sent": None} and phone.got == []
-    assert client.post("/push", json={**phone.keys, "hello": True}, headers=OWNER).json() == {"sent": True}
+    assert client.post("/push", json=phone.keys, headers=OWNER).json() == {"sent": None, "app": False} and phone.got == []
+    assert client.post("/push", json={**phone.keys, "hello": True}, headers=OWNER).json() == {"sent": True, "app": False}
     assert [m["tag"] for m in phone.got] == ["hello"] and len(push.phones()) == 1
     phone.answers = [403]
-    assert client.post("/push", json={**phone.keys, "hello": True}, headers=OWNER).json() == {"sent": False}
+    assert client.post("/push", json={**phone.keys, "hello": True}, headers=OWNER).json() == {"sent": False, "app": False}
+    assert client.post("/push", json={**phone.keys, "app": True}, headers=OWNER).json() == {"sent": None, "app": True}
+    assert client.post("/push", json=Browser("another").keys, headers=OWNER).json() == {"sent": None, "app": True}
+    assert client.post("/push/off", json={"address": Browser("another").address}, headers=OWNER).status_code == 204
     for bad in ({"address": "https://example.com/x"}, {"p256dh": "x"}, {"auth": ""}, {"address": "x" * 1001}):
         assert client.post("/push", json={**phone.keys, **bad}, headers=OWNER).status_code == 422, bad
     assert client.post("/push/off", json={"address": phone.address}, headers=OWNER).status_code == 204

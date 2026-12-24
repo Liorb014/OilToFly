@@ -74,6 +74,7 @@ COLUMNS = [
     ("games", "rematch_id", "INTEGER"),
     ("players", "entry", "TEXT"),  # the player's latest row in entries
     ("entries", "name", "TEXT"),  # the name a player went in with; empty for visitors and most older rows
+    ("phones", "app", "INTEGER NOT NULL DEFAULT 0"),  # 1: the Game Leads app; while there is one, browsers get nothing
     ("visitors", "entry", "TEXT"),  # this tab's row in entries, or 'played' once it has been in a game
 ]
 
