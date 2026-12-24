@@ -571,22 +571,11 @@ def take_entries(body: SentEntries, authorization: str = Header(""), x_entry_pro
 
 
 @app.get("/entries", dependencies=[Depends(owner_only)])
-def entry_history(request: Request, kind: str = Query("player", pattern="^(player|visitor)$"),
+def entry_history(kind: str = Query("player", pattern="^(player|visitor)$"),
                   game: str | None = Query(None, pattern=f"^({'|'.join(entries.GAMES)})$"),
-                  before: datetime | None = None, limit: int = Query(100, ge=1, le=500),
-                  authorization: str = Header(""), x_history_asked: str = Header("")):
-    """Entries to the four games, newest first: when each started and ended, never who it was. Only for the owner.
-    With HISTORY_AT set, another server keeps them: this one hands its answer on and adds the entries to OilToFly here
-    (but not for a server that asks the same way, so two that point at each other don't go round in circles)."""
-    if (address := entries.kept_elsewhere()) and not x_history_asked:
-        page = entries.page_from(address, request.url.query, authorization)
-        if page is None:  # never the other's 401: the activity page would forget a key that is right here
-            raise HTTPException(502, "The server that keeps the history didn't answer")
-        if game in (None, "oiltofly"):  # rows of other games here are from before they were sent there: leave them out
-            page = entries.together(page, entries.page(moment(), kind, "oiltofly", before, limit), limit)
-    else:
-        page = entries.page(moment(), kind, game, before, limit)
-    return JSONResponse(page, headers={"Cache-Control": "no-store"})
+                  before: datetime | None = None, limit: int = Query(100, ge=1, le=500)):
+    """Entries to the four games, newest first: when each started and ended, never who it was. Only for the owner."""
+    return JSONResponse(entries.page(moment(), kind, game, before, limit), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/live")
