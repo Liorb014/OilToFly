@@ -102,6 +102,9 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   an `Authorization: Bearer` header, never in the address. Opening it wakes a sleeping free service, which then stays up 15
   minutes, so it stops refreshing by itself 5 minutes after the last tap.
   Its **history** tab (`#history`) lists every entry to the four games: when it started and how long it lasted.
+  Its **notifications** button (להפעיל התראות) makes this phone show one each time someone goes into a game, with the game
+  and the player's name, also while the page is closed. It works in a browser (Chrome on Android), once in each browser,
+  and not in an Android app that shows the page in a WebView, which has no notifications for pages
 - `loading/` the page players see while a sleeping server wakes up, instead of the host's page: `site/index.html` is one file
   in the game's look, in Hebrew and English. It asks `/healthz` every 2.5 seconds, opens the game by itself the moment it
   answers, and offers **Try again** after 75 seconds. The service worker `sw.js` shows it at the game's own address, in
@@ -114,6 +117,11 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   minutes is still the same entry. OilToFly writes its own; the other games send theirs to `POST /entries` with the
   owner's key, or, like Casino 81, with a proof that the game itself confirms when asked. A row has a random id, the
   game and its times, never a name. Rows from before the history began say so in `source` and show as "about"
+- `push.py` those notifications (Web Push): `entries.py` calls it once for each new entry of a player. A name that another
+  game sends with an entry goes only into the notification, sealed for that one browser, and is never saved. The browsers
+  are in the `phones` table, turned on and off at `/push` with the owner's key; changing `STATS_KEY` ends them all until the
+  page is opened with the new one. The server makes its own signing key the first time and keeps it in `housekeeping`, so
+  there is nothing to set up. More than 20 entries in a row become one notification that says there are many
 - `activity.py` writes `[stats] rooms=N players=M` to the server's log when it starts and whenever either number changes:
   people (not bots) with a running game on screen, and those games. Their names follow, 50 at most, as in
   `[stats] rooms=1 players=2 names=["Avi","Dana"]`, and a line is written also when only the names change. The other

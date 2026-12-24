@@ -15,7 +15,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="המשחקים שלי">
 <style>
-  /* The activity page: how many are playing in each game right now, and the history of entries. No names. */
+  /* The activity page: how many are playing in each game right now, and the history of entries. No names on it: a
+     player's name comes only in the notification on the owner's phone. */
   /* Plain, quiet colors: dark grey by default, light grey when the phone is in light mode. */
   :root { color-scheme:dark light; --bg:#14171c; --panel:#1c2027; --well:#16191f; --ink:#e8eaed; --muted:#9aa3ad;
           --line:#2a2f38; --accent:#7cc4ff; --on:#3ecf8e; --off:#5c6570; --wait:#d9b25a; --bad:#ef7f7f }
@@ -68,7 +69,18 @@
                    border:1px solid var(--line); background:var(--well); color:var(--ink); direction:ltr; text-align:left }
   #keyform button { width:100%; font:inherit; font-weight:600; padding:11px; border-radius:12px; border:0; cursor:pointer;
                     background:var(--accent); color:var(--bg); min-height:44px }
-  body.locked #games, body.locked #tabs, body.locked #history, body.locked #updated, body.locked #refresh,
+  #alerts { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin-bottom:12px;
+            display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap }
+  #alerts[hidden] { display:none }
+  #alerts p { margin:0; flex:1 1 200px; font-size:14.5px; color:var(--muted) }
+  #alerts[data-state="on"] p { color:var(--on) }
+  #alerts[data-state="blocked"] p, #alerts[data-state="failed"] p { color:var(--bad) }
+  #alerts button { font:inherit; font-size:15px; min-height:44px; padding:9px 16px; border-radius:12px; cursor:pointer;
+                   border:1px solid var(--line); background:none; color:var(--muted) }
+  #alerts button.main { flex:1 1 150px; border:0; background:var(--accent); color:var(--bg); font-weight:600 }
+  #alerts button[hidden] { display:none }
+  #alerts button:disabled { opacity:.6 }
+  body.locked #alerts, body.locked #games, body.locked #tabs, body.locked #history, body.locked #updated, body.locked #refresh,
   body.locked #forget { display:none }
   body[data-tab="now"] #history, body[data-tab="now"] .then, body[data-tab="history"] #games, body[data-tab="history"] .live { display:none }
   .pick { display:flex; gap:6px; margin:0 0 10px; overflow-x:auto; scrollbar-width:none }
@@ -119,6 +131,10 @@
   <nav id="tabs" class="pick" aria-label="מה להראות">
     <button type="button" data-tab="now">עכשיו</button><button type="button" data-tab="history">היסטוריה</button>
   </nav>
+  <section id="alerts" hidden aria-live="polite">
+    <p></p>
+    <button type="button"></button>
+  </section>
   <section id="games"></section>
   <section id="history">
     <div class="pick" id="kinds" role="group" aria-label="שחקנים או מבקרים"></div>
@@ -129,6 +145,7 @@
   </section>
   <footer>
     <p class="then"><b>שחקן:</b> מי שנכנס לחדר, ובקזינו מי שהתחבר. <b>מבקר:</b> מי שפתח את המשחק ולא נכנס לחדר.</p>
+    <p id="noalerts" hidden>התראות על כניסות אפשר להפעיל רק כשהדף הזה פתוח בכרום. באפליקציה הן לא עובדות.</p>
     <p class="then">מי שהתנתק וחזר תוך שתי דקות נספר ככניסה אחת. בוטים לא נספרים, ושמות לא נשמרים.</p>
     <p class="then">״בערך״ מסמן כניסות מלפני שההיסטוריה התחילה, לפי יומן השרת או לפי המהלכים במשחק.</p>
     <p id="updated" class="live"></p>
@@ -469,12 +486,94 @@ document.getElementById("keyform").addEventListener("submit", (e) => {
   refresh();
 });
 document.getElementById("forget").addEventListener("click", () => {
+  if (wanted()) alertsOff();   // while the key is still here; without it nobody should get the names
   setKey("");
   for (const g of GAMES) show(g, "loading", null, "בודק…");
   shown.rows = []; shown.more = false;
   drawHistory();
   lock(false);
 });
+// ---- Notifications: one on this phone each time someone goes into a game, with their name. OilToFly's server sends
+// them (push.py there) and sw.js shows them, also while this page is closed. Turned on here, once in each browser. ----
+const ALERTS = "games-live-alerts";
+const wanted = () => { try { return localStorage.getItem(ALERTS) === "on"; } catch { return false; } };
+const want = (on) => { try { on ? localStorage.setItem(ALERTS, "on") : localStorage.removeItem(ALERTS); } catch {} };
+const canAlert = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const alertsBox = document.getElementById("alerts"), alertsText = alertsBox.querySelector("p"), alertsButton = alertsBox.querySelector("button");
+const SAYS = {  // state: what it says, the button
+  off: ["התראה בטלפון כל פעם שמישהו נכנס למשחק, עם השם שלו.", "להפעיל התראות"],
+  busy: ["מפעיל את ההתראות…", "רגע…"],
+  waking: ["השרת ישן ומתעורר עכשיו. זה לוקח עד דקה…", "רגע…"],
+  on: ["ההתראות פועלות בטלפון הזה.", "לכבות"],
+  blocked: ["ההתראות חסומות לדף הזה. לוחצים על הסמל שליד הכתובת למעלה, אחר כך הרשאות והתראות, ומאשרים. ואז שוב כאן:", "להפעיל התראות"],
+  failed: ["לא הצלחתי להפעיל את ההתראות כרגע.", "לנסות שוב"],
+};
+function showAlerts(state) {
+  alertsBox.hidden = !canAlert;
+  document.getElementById("noalerts").hidden = canAlert;
+  alertsBox.dataset.state = state;
+  [alertsText.textContent, alertsButton.textContent] = SAYS[state];
+  alertsButton.className = state === "on" ? "" : "main";
+  alertsButton.disabled = ["busy", "waking"].includes(state);
+}
+const fromB64 = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+async function askServer(path, body, key = getKey()) {
+  const r = await fetch(`${OILTOFLY}${path}`, { method: body ? "POST" : "GET", cache: "no-store", credentials: "omit",
+    signal: AbortSignal.timeout(GIVE_UP), body: body && JSON.stringify(body),
+    headers: { Authorization: `Bearer ${key}`, ...(body && { "Content-Type": "application/json" }) } });
+  if (!r.ok) throw Object.assign(new Error(String(r.status)), { status: r.status });
+  return r.status === 204 ? null : r.json();
+}
+// sw.js, running. It normally is at once; if it can't start, waiting for it would never end.
+const worker = () => Promise.race([navigator.serviceWorker.ready,
+  new Promise((_, no) => setTimeout(no, 20_000, new Error("no service worker")))]);
+// Tells the server where this browser takes notifications. hello: the server sends the first one at once.
+async function register(hello) {
+  const key = fromB64((await askServer("/push")).key);
+  const at = (await worker()).pushManager;
+  let sub = await at.getSubscription();
+  const its = sub && new Uint8Array(sub.options.applicationServerKey || []);
+  if (sub && String(its) !== String(key)) { await sub.unsubscribe(); sub = null; }  // made for another server key
+  sub ||= await at.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const { endpoint, keys } = sub.toJSON();
+  return askServer("/push", { address: endpoint, p256dh: keys.p256dh, auth: keys.auth, hello });
+}
+async function alertsOn() {
+  showAlerts("busy");
+  // First of all, while the tap still counts: some browsers show the question only right after one.
+  if (await Notification.requestPermission() !== "granted") return showAlerts(Notification.permission === "denied" ? "blocked" : "off");
+  const slow = setTimeout(() => showAlerts("waking"), SLOW);
+  try {
+    const { sent } = await register(true);
+    want(sent);
+    showAlerts(sent ? "on" : "failed");
+  } catch (e) {
+    showAlerts("failed");
+    if (e.status === 401) { setKey(""); lock(true); }
+  } finally {
+    clearTimeout(slow);
+  }
+}
+async function alertsOff() {
+  const key = getKey();  // "forget the key" takes it away right after this
+  want(false);
+  showAlerts("off");
+  try {
+    const sub = await (await worker()).pushManager.getSubscription();
+    // Either one is enough: without the first, the server hears that the address is gone the next time it sends.
+    if (sub) await Promise.allSettled([askServer("/push/off", { address: sub.endpoint }, key), sub.unsubscribe()]);
+  } catch {}
+}
+alertsButton.addEventListener("click", () => (alertsBox.dataset.state === "on" ? alertsOff() : alertsOn()));
+// Every time the page opens, the server hears again that this phone wants them, so nothing lost on the way stays lost.
+function startAlerts() {
+  if (!canAlert || !wanted()) return showAlerts("off");
+  if (Notification.permission !== "granted") return showAlerts(Notification.permission === "denied" ? "blocked" : "off");
+  showAlerts("on");
+  if (getKey()) register(false).catch(() => {});
+}
+startAlerts();
+
 openTab(location.hash === "#history" ? "history" : "now");
 drawHistory();
 refresh();
