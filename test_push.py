@@ -160,22 +160,26 @@ def test_tries_again_when_the_push_service_is_down_but_not_when_it_refuses(phone
     assert not push.hello(phone.address) and not push.hello("https://fcm.googleapis.com/unknown")
 
 
-def test_only_a_push_service_is_ever_called(phones):
+def test_only_a_push_service_is_ever_called(phones, caplog):
     good = Browser("a").keys
-    for address in ("https://fcm.googleapis.com/fcm/send/a:b-c_d", "https://updates.push.services.mozilla.com/wpush/v2/gA=",
-                    "https://web.push.apple.com/QA", "https://wns2-db5p.notify.windows.com/w/?token=a%2fb"):
+    for address in ("https://fcm.googleapis.com/fcm/send/a:b-c_d", "https://jmt17.google.com/fcm/send/a:b-c_d",
+                    "https://updates.push.services.mozilla.com/wpush/v2/gA=", "https://web.push.apple.com/QA", "https://wns2-db5p.notify.windows.com/w/?token=a%2fb"):
         push.add(**{**good, "address": address})
     for bad in ({"address": a} for a in (
             "http://fcm.googleapis.com/x", "https://example.com/x", "https://127.0.0.1/x", "https://fcm.googleapis.com.example.com/x",
             "https://fcm.googleapis.com@example.com/x", "https://example.com/fcm.googleapis.com", "https://fcm.googleapis.com:8443/x",
             "https://notify.windows.com.example.com/", "https://fcm.googleapis.com/x\r\nHost: example.com", "https://fcm.googleapis.com/ x",
-            "https://fcm.googleapis.com/ש", "")):
+            "https://fcm.googleapis.com/ש", "https://google.com/x",
+            "https://www.google.com/x", "https://jmt17.google.com.example.com/x", "")):
         with pytest.raises(ValueError):
             push.add(**{**good, **bad})
+    # What the log says of a browser that isn't on the list: the push service, and nothing of its own address.
+    said = [r.getMessage() for r in caplog.records]
+    assert "[push] a browser whose push service isn't on the list: example.com" in said and not any("/x" in s for s in said)
     for bad in ({"p256dh": ""}, {"p256dh": "AAAA"}, {"p256dh": push.b64(b"\4" + b"\1" * 64)}, {"auth": ""}, {"auth": "ש"}, {"auth": "AAAA"}):
         with pytest.raises(ValueError):
             push.add(**{**good, **bad})
-    assert len(push.phones()) == 4
+    assert len(push.phones()) == 5
 
 
 def test_a_new_key_of_the_owner_ends_the_old_ones(phones, monkeypatch):
