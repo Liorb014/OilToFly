@@ -117,9 +117,11 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   A second OilToFly server with a database of its own can show the same list: set `HISTORY_AT` on it to the address of the
   server that keeps the history (both need the same `STATS_KEY`). It then fetches the list from there and adds the
   OilToFly games played on the second server itself, which only this second list shows
-- `activity.py` writes `[stats] rooms=N players=M` to the server's log when it starts and whenever either number changes:
-  people (not bots) with a running game on screen, and those games. The other games write the same line. It looks every
-  10 seconds (`STATS_LOG_SECONDS`, 0 turns it off) and leaves the database alone while nobody plays
+- `activity.py` writes who is playing to the server's log, when it starts and whenever it changes:
+  `[stats] rooms=1 players=2 names=["Avi","Dana"]`, or `[stats] rooms=0 players=0` with nobody in. People (not bots) with
+  a running game on screen, and those games; 50 names at most. The other games write the same line. Only the owner can
+  read the log, and the activity page gets the numbers without the names. It looks every 10 seconds
+  (`STATS_LOG_SECONDS`, 0 turns it off) and leaves the database alone while nobody plays
 
 ## What is saved (SQLite file `oiltofly_v4.db`)
 - The full game, so it survives a server restart.

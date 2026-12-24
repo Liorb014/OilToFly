@@ -1,4 +1,4 @@
-"""activity.py: the "[stats] rooms=N players=M" line in the server's log."""
+"""activity.py: the "[stats] rooms=N players=M names=[...]" line in the server's log."""
 import json
 import os
 import queue
@@ -71,15 +71,46 @@ def test_a_line_at_the_start_and_then_only_on_a_change(lines):
     first, second = game(a, b), game(c)
     assert lines() == "[stats] rooms=0 players=0\n"
     assert lines() == ""
-    ask(first, a)
-    assert lines() == "[stats] rooms=1 players=1\n"
-    ask(first, a)
-    assert lines() == ""
     ask(first, b)
+    assert lines() == '[stats] rooms=1 players=1 names=["ben"]\n'
+    ask(first, b)
+    assert lines() == ""
+    ask(first, a)
     ask(second, c)
-    assert lines() == "[stats] rooms=2 players=3\n"
+    assert lines() == '[stats] rooms=2 players=3 names=["ann","ben","cat"]\n'
     ask(second, c, WINDOW + 1)
-    assert lines() == "[stats] rooms=1 players=2\n"
+    assert lines() == '[stats] rooms=1 players=2 names=["ann","ben"]\n'
+
+
+def test_a_line_when_one_player_takes_the_place_of_another(lines):
+    a, b = person("ann"), person("דנה")
+    first, second = game(a), game(b)
+    ask(first, a)
+    assert lines() == '[stats] rooms=1 players=1 names=["ann"]\n'
+    ask(first, a, WINDOW + 1)
+    ask(second, b)
+    assert lines() == '[stats] rooms=1 players=1 names=["דנה"]\n'  # the same numbers, someone else
+    db.run("UPDATE players SET username = 'dana' WHERE id = ?", (b,))
+    ask(second, b)
+    assert lines() == '[stats] rooms=1 players=1 names=["dana"]\n'
+
+
+def test_no_name_can_break_the_line_or_look_like_another_part_of_it():
+    """The game only takes letters, digits, _ and - in a name. The line doesn't count on it."""
+    names = ["a\n[stats] rooms=9 players=9", 'x","y', "back\\slash", "\u202eright to left", "a\u2028b", "\x1b[31m",
+             "דנה 🎲"]
+    text = activity.line(1, names)
+    assert text.isprintable()
+    before, after = text.split(" names=", 1)
+    assert before == "[stats] rooms=1 players=7"
+    assert json.loads(after) == names
+    assert "דנה 🎲" in after
+
+
+def test_a_full_house_writes_50_names():
+    text = activity.line(30, [f"p{n:03}" for n in range(60)])
+    assert text.startswith("[stats] rooms=30 players=60 names=[")
+    assert len(json.loads(text.split(" names=", 1)[1])) == 50
 
 
 def test_bots_waiting_rooms_and_removed_players_do_not_count(lines):
@@ -89,7 +120,7 @@ def test_bots_waiting_rooms_and_removed_players_do_not_count(lines):
         ask(gid, pid)
     assert lines() == "[stats] rooms=0 players=0\n"
     ask(running, b)
-    assert lines() == "[stats] rooms=1 players=1\n"
+    assert lines() == '[stats] rooms=1 players=1 names=["ben"]\n'
     db.run("UPDATE participants SET kicked = 1 WHERE player_id = ?", (b,))
     assert lines() == "[stats] rooms=0 players=0\n"
 
@@ -99,7 +130,7 @@ def test_the_last_line_reaches_0_when_everyone_just_disappears(lines):
     a = person("ann")
     gid = game(a)
     ask(gid, a)
-    assert lines() == "[stats] rooms=1 players=1\n"
+    assert lines() == '[stats] rooms=1 players=1 names=["ann"]\n'
     db.run("UPDATE participants SET seen = ?", ((datetime.now(timezone.utc) - timedelta(seconds=WINDOW + 1)).isoformat(),))
     assert not activity.asked.is_set()
     assert lines() == "[stats] rooms=0 players=0\n"
@@ -109,7 +140,7 @@ def test_a_server_that_starts_during_a_game_says_so_at_once(lines):
     a = person("ann")
     ask(game(a), a)
     activity.asked.clear()  # this process hasn't been asked anything yet
-    assert lines() == "[stats] rooms=1 players=1\n"
+    assert lines() == '[stats] rooms=1 players=1 names=["ann"]\n'
 
 
 def test_the_database_is_left_alone_while_nobody_plays(lines, monkeypatch):
@@ -201,11 +232,12 @@ def test_the_real_server_writes_the_line(tmp_path):
                 break
             except (urllib.error.URLError, ConnectionError):
                 time.sleep(0.1)
-        token = server.call("/players", body={"username": "Hidden_Name"})["token"]
+        token = server.call("/players", body={"username": "Dana_דנה"})["token"]
         gid = server.call("/games", token, {"name": "Secret plan"})["id"]
         server.call(f"/games/{gid}/bots", token, {"level": "easy"})
         server.call(f"/games/{gid}/start", token, {})
-        server.wait_for("[stats] rooms=1 players=1\n", lambda: server.call(f"/games/{gid}/stamp", token))
+        server.wait_for('[stats] rooms=1 players=1 names=["Dana_דנה"]\n',
+                        lambda: server.call(f"/games/{gid}/stamp", token))
         # The player's phone is gone, without a goodbye: nothing asks any more, and the time passes.
         with sqlite3.connect(server.db, timeout=10) as con:
             con.execute("UPDATE participants SET seen = ?",
@@ -214,5 +246,6 @@ def test_the_real_server_writes_the_line(tmp_path):
     finally:
         server.stop()
     said = [line for line in server.output if "[stats]" in line]
-    assert all(re.fullmatch(r"\[stats\] rooms=\d+ players=\d+\n", line) for line in said), said
-    assert not any(secret in line for line in server.output for secret in ("Hidden_Name", "Secret plan", token))
+    assert all(re.fullmatch(r"\[stats\] rooms=\d+ players=(0|\d+ names=\[.+\])\n", line) for line in said), said
+    assert not any("Dana" in line for line in server.output if line not in said)  # the name is in no other line
+    assert not any(secret in line for line in server.output for secret in ("Secret plan", token))

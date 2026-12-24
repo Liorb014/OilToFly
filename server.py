@@ -521,7 +521,8 @@ def stats():
     at = moment()
     playing = at - timedelta(seconds=PLAYING_WINDOW)
     with db.transaction() as con:
-        rooms, players = activity.playing(con, playing)
+        rooms, names = activity.playing(con.all, playing)
+        players = len(names)  # only how many: the names stay here
         bots = con.one("""SELECT COUNT(*) AS n FROM participants p JOIN players u ON u.id = p.player_id
             WHERE p.kicked = 0 AND u.bot IS NOT NULL AND u.bot != '' AND p.game_id IN (
                 SELECT p2.game_id FROM participants p2 JOIN games g ON g.id = p2.game_id
