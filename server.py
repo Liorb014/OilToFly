@@ -556,8 +556,8 @@ class SentEntry(BaseModel):
     end: int = Field(0, ge=0, le=2 ** 42)
     inside: bool = False  # still in, as far as the game knows
     drop: bool = False  # a visitor who went into a room: forget the visitor row
-    name: Any = None  # a player's name, for the owner's notification alone (push.py): never saved. Whatever stands
-    # here, the entry itself is taken
+    name: Any = None  # a player's name, for the owner's notification and history. Whatever stands here, the entry itself
+    # is taken
 
 
 class SentEntries(BaseModel):
@@ -580,7 +580,7 @@ def take_entries(body: SentEntries, authorization: str = Header(""), x_entry_pro
 def entry_history(kind: str = Query("player", pattern="^(player|visitor)$"),
                   game: str | None = Query(None, pattern=f"^({'|'.join(entries.GAMES)})$"),
                   before: datetime | None = None, limit: int = Query(100, ge=1, le=500)):
-    """Entries to the four games, newest first: when each started and ended, never who it was. Only for the owner."""
+    """Entries to the four games, newest first: when each started and ended, and a player's name. Only for the owner."""
     return JSONResponse(entries.page(moment(), kind, game, before, limit), headers={"Cache-Control": "no-store"})
 
 

@@ -1,8 +1,8 @@
 """The history of entries to the owner's games: when each one started and how long it lasted.
 
 One row for each entry, for the four games on the owner's activity page (leads/). OilToFly writes its own rows here;
-the other games send theirs to POST /entries (server.py). A row never says who it was: no name, no address, no join
-code. A name that comes with a new entry goes only into the owner's notification about it (push.py). Two kinds:
+the other games send theirs to POST /entries (server.py). A player's row has the name they play under, for the owner
+alone; never an address or a join code. The name also goes into the owner's notification (push.py). Two kinds:
   player   someone who was in a room (in OilToFly: had a game open, from its waiting room on)
   visitor  someone who opened the game and never went into a room; if they do go in, their visitor row is deleted
 Someone who drops out and is back within GAP is still in the same entry.
@@ -61,7 +61,7 @@ def never_in_the_way(fn):
 @never_in_the_way
 def player_here(player_id, at, name=None):
     """This player's screen just asked about their game. Called with every such request; writes every MARK_EVERY seconds.
-    name: for the notification alone, if this starts an entry."""
+    name: goes with the entry, if this starts one."""
     now = time.monotonic()
     with marking:
         if now - marked.get(player_id, -MARK_EVERY) < MARK_EVERY:
@@ -82,7 +82,7 @@ def player_here(player_id, at, name=None):
         if mine is None or (mine["entry"] and con.one("SELECT 1 AS x FROM entries WHERE id = ? AND ended >= ?",
                                                       (mine["entry"], stamp(at - GAP)))):
             return
-        entry = begin(con, "oiltofly", "player", at)
+        entry = begin(con, "oiltofly", "player", at, name)
         con.execute("UPDATE players SET entry = ? WHERE id = ?", (entry, player_id))
     push.entered("oiltofly", name, at, entry)
 
@@ -96,10 +96,10 @@ def player_left(player_id, at):
            (stamp(at), player_id))
 
 
-def begin(con, game, kind, at):
+def begin(con, game, kind, at, name=None):
     entry = uuid.uuid4().hex
-    con.execute("INSERT INTO entries (id, game, kind, started, ended, inside) VALUES (?,?,?,?,?,1)",
-                (entry, game, kind, stamp(at), stamp(at)))
+    con.execute("INSERT INTO entries (id, game, kind, started, ended, inside, name) VALUES (?,?,?,?,?,1,?)",
+                (entry, game, kind, stamp(at), stamp(at), push.clean(name) or None))
     return entry
 
 
@@ -148,17 +148,21 @@ def take(sent, at):
                 con.execute("DELETE FROM entries WHERE id = ? AND game = ? AND kind = 'visitor'", (e.id, e.game))
                 continue
             end, inside = min(at, moment(e.end)), int(e.inside)
+            name = push.clean(e.name) or None if e.kind == "player" else None
+            # The first name stays; someone who only chose one after going in gets it then.
             if con.one("""UPDATE entries SET inside = CASE WHEN ? >= ended THEN ? ELSE inside END,
-                    ended = CASE WHEN ? > ended THEN ? ELSE ended END WHERE id = ? AND game = ? RETURNING id""",
-                       (stamp(end), inside, stamp(end), stamp(end), e.id, e.game)):
+                    ended = CASE WHEN ? > ended THEN ? ELSE ended END, name = COALESCE(name, ?)
+                    WHERE id = ? AND game = ? RETURNING id""",
+                       (stamp(end), inside, stamp(end), stamp(end), name, e.id, e.game)):
                 continue
             if e.kind == "visitor":
                 room -= 1
                 if room < 0:
                     continue
             start = min(end, moment(e.start))
-            added = con.one("""INSERT INTO entries (id, game, kind, started, ended, inside) VALUES (?,?,?,?,?,?)
-                ON CONFLICT (id) DO NOTHING RETURNING id""", (e.id, e.game, e.kind, stamp(start), stamp(end), inside))
+            added = con.one("""INSERT INTO entries (id, game, kind, started, ended, inside, name) VALUES (?,?,?,?,?,?,?)
+                ON CONFLICT (id) DO NOTHING RETURNING id""",
+                            (e.id, e.game, e.kind, stamp(start), stamp(end), inside, name))
             if added and e.kind == "player" and at - start <= NEWS:
                 new.append((e.game, e.name, start, e.id))
     for entry in new:
@@ -183,14 +187,15 @@ def page(at, kind, game=None, before=None, limit=100):
     if before:
         where.append("started < ?")
         params.append(stamp(before))
-    rows = db.rows(f"""SELECT game, started, ended, inside, people, source FROM entries WHERE {' AND '.join(where)}
+    rows = db.rows(f"""SELECT game, name, started, ended, inside, people, source FROM entries WHERE {' AND '.join(where)}
         ORDER BY started DESC, id LIMIT ?""", (*params, limit + 1))
     return {"entries": [told(dict(r), kind, at) for r in rows[:limit]], "more": len(rows) > limit}
 
 
 def told(row, kind, at):
-    """What the page gets. now: still in. exact: False for old entries put together from logs and saved games."""
+    """What the page gets. name: None for a visitor, a player who chose none, and most entries from before names were kept
+    (Dec 24 2026). now: still in. exact: False for old entries put together from logs and saved games."""
     fresh = STILL_HERE[kind] if row["game"] == "oiltofly" else STILL_HERE_SENT
-    return {"game": row["game"], "start": row["started"], "end": row["ended"], "people": row["people"],
+    return {"game": row["game"], "name": row["name"], "start": row["started"], "end": row["ended"], "people": row["people"],
             "now": bool(row["inside"]) and at - datetime.fromisoformat(row["ended"]) <= fresh,
             "exact": row["source"] == "live"}
