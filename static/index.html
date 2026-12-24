@@ -1334,8 +1334,11 @@ async function checkMail() {
 
 // ---------------- private games: invite link
 let pendingCode = null;
+// The small page that is always up and opens the game behind it (loading/). Invitations go there, so that a friend who
+// opens one while the server sleeps gets our loading page too. Any other address invites to itself.
+const DOORS = {"oiltofly-qgyt.onrender.com": "https://play-oiltofly.onrender.com"};
 function copyInvite(code) {
-  const link = `${location.origin}/?join=${code}`;
+  const link = `${DOORS[location.host] ?? location.origin}/?join=${code}`;
   (navigator.clipboard?.writeText(link) ?? Promise.reject()).then(() => toast(t("Invite link copied"), "🔗"), () => prompt(t("Copy invite link"), link));
 }
 async function useInvite() {
@@ -2154,6 +2157,8 @@ applySettings();
   };
   setTimeout(poll, 2000);
 })().catch(fail);
+// Keeps the loading page in the browser, to show while a sleeping server wakes up (loading/).
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 </script>
 </body>
 </html>

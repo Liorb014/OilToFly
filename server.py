@@ -106,13 +106,17 @@ def address(request):
 async def rate_limit(request: Request, call_next):
     if request.url.path not in ("/healthz", "/readyz") and not limits.requests.allow(address(request)):
         limits.refused("requests", address(request))
-        return JSONResponse({"detail": "Too many requests, slow down"}, status_code=429, headers={"Retry-After": "2"})
-    return await call_next(request)
+        return JSONResponse({"detail": "Too many requests, slow down"}, status_code=429,
+                            headers={"Retry-After": "2", "X-Game": "oiltofly"})
+    response = await call_next(request)
+    response.headers["X-Game"] = "oiltofly"  # tells loading/sw.js that the game answered, not the host's waking page
+    return response
 
 
 @app.get("/healthz")
 def alive():
-    return {"ok": True}
+    # The loading page asks this from its own address too, to know when the game is up.
+    return JSONResponse({"ok": True}, headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"})
 
 
 @app.get("/readyz")
@@ -424,6 +428,24 @@ def drive(con, game_id, at):
 @app.get("/")
 def index():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
+
+
+# ---- The page players see while a sleeping server wakes up, and the service worker that shows it (see loading/) ----
+LOADING = Path(__file__).parent / "loading"
+LOADING_PAGE = (LOADING / "site" / "index.html").read_bytes()
+# The worker carries the page's fingerprint, so browsers fetch the page again when it changes.
+LOADING_WORKER = (LOADING / "sw.js").read_text(encoding="utf-8").replace(
+    "__VERSION__", hashlib.sha256(LOADING_PAGE).hexdigest()[:12])
+
+
+@app.get("/loading.html")
+def loading_page():
+    return Response(LOADING_PAGE, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js")
+def loading_worker():
+    return Response(LOADING_WORKER, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 # ---- How many are playing: numbers only, for the owner's activity page (/live/) ----

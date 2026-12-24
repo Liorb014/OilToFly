@@ -100,6 +100,14 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   on that phone and goes in an `Authorization: Bearer` header, never in the address. Opening it wakes a sleeping free service, which then stays up 15
   minutes, so it stops refreshing by itself 5 minutes after the last tap.
   Its **history** tab (`/live/#history`) lists every entry to the four games: when it started and how long it lasted.
+- `loading/` the page players see while a sleeping server wakes up, instead of the host's page: `site/index.html` is one file
+  in the game's look, in Hebrew and English. It asks `/healthz` every 2.5 seconds, opens the game by itself the moment it
+  answers, and offers **Try again** after 75 seconds. It is shown in two places. At the game's own address, the service
+  worker `sw.js` shows it in every browser that has been in the game before, only when the server doesn't answer as the
+  game (the game marks its answers with `X-Game`). At https://play-oiltofly.onrender.com, a free static site that is always
+  up (Render: root directory `loading/site`), it also covers someone's first visit: it wakes the game and hands over to
+  https://oiltofly-qgyt.onrender.com with everything after the `?`. Invitations made there lead to it. A first visit
+  straight to a sleeping server still gets the host's page: nothing of ours is running then
 - `entries.py` that history, one row an entry in the `entries` table: players (someone in a room; here, with a game open
   from its waiting room on) and visitors (someone who opened a game and never went into a room). Being back within two
   minutes is still the same entry. OilToFly writes its own; the other games send theirs to `POST /entries` with the

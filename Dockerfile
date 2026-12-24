@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --no-c
 # Every Python module (tests are left out by .dockerignore), so a new module is never forgotten.
 COPY *.py maps.json ./
 COPY static ./static
+COPY loading ./loading
 # SQLite is only used when DATABASE_URL is not set.
 RUN mkdir /data && chown app /data
 ENV OILTOFLY_DB=/data/oiltofly_v4.db WEB_CONCURRENCY=2
