@@ -103,8 +103,8 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   minutes, so it stops refreshing by itself 5 minutes after the last tap.
   Its **history** tab (`#history`) lists every entry to the four games: when it started and how long it lasted.
   Its **notifications** button (להפעיל התראות) makes this phone show one each time someone goes into a game, with the game
-  and the player's name, also while the page is closed. It works in a browser (Chrome on Android), once in each browser,
-  and not in an Android app that shows the page in a WebView, which has no notifications for pages
+  and the player's name, also while the page is closed. It works in a browser (Chrome or Opera on Android), once in each
+  browser, and not in an Android app that shows the page in a WebView, which has no notifications for pages
 - `loading/` the page players see while a sleeping server wakes up, instead of the host's page: `site/index.html` is one file
   in the game's look, in Hebrew and English. It asks `/healthz` every 2.5 seconds, opens the game by itself the moment it
   answers, and offers **Try again** after 75 seconds. The service worker `sw.js` shows it at the game's own address, in

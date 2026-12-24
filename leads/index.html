@@ -145,7 +145,7 @@
   </section>
   <footer>
     <p class="then"><b>שחקן:</b> מי שנכנס לחדר, ובקזינו מי שהתחבר. <b>מבקר:</b> מי שפתח את המשחק ולא נכנס לחדר.</p>
-    <p id="noalerts" hidden>התראות על כניסות אפשר להפעיל רק כשהדף הזה פתוח בכרום. באפליקציה הן לא עובדות.</p>
+    <p id="noalerts" hidden>התראות על כניסות מפעילים כשהדף הזה פתוח בדפדפן, למשל Opera או כרום. באפליקציה הן לא עובדות.</p>
     <p class="then">מי שהתנתק וחזר תוך שתי דקות נספר ככניסה אחת. בוטים לא נספרים, ושמות לא נשמרים.</p>
     <p class="then">״בערך״ מסמן כניסות מלפני שההיסטוריה התחילה, לפי יומן השרת או לפי המהלכים במשחק.</p>
     <p id="updated" class="live"></p>
@@ -508,11 +508,12 @@ const SAYS = {  // state: what it says, the button
   blocked: ["ההתראות חסומות לדף הזה. לוחצים על הסמל שליד הכתובת למעלה, אחר כך הרשאות והתראות, ומאשרים. ואז שוב כאן:", "להפעיל התראות"],
   failed: ["לא הצלחתי להפעיל את ההתראות כרגע.", "לנסות שוב"],
 };
-function showAlerts(state) {
+function showAlerts(state, why = "") {
   alertsBox.hidden = !canAlert;
   document.getElementById("noalerts").hidden = canAlert;
   alertsBox.dataset.state = state;
   [alertsText.textContent, alertsButton.textContent] = SAYS[state];
+  if (why) alertsText.textContent += ` ${why}`;
   alertsButton.className = state === "on" ? "" : "main";
   alertsButton.disabled = ["busy", "waking"].includes(state);
 }
@@ -534,10 +535,15 @@ async function register(hello) {
   let sub = await at.getSubscription();
   const its = sub && new Uint8Array(sub.options.applicationServerKey || []);
   if (sub && String(its) !== String(key)) { await sub.unsubscribe(); sub = null; }  // made for another server key
-  sub ||= await at.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  sub ||= await at.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+    .catch((e) => { throw Object.assign(e, { browser: true }); });
   const { endpoint, keys } = sub.toJSON();
   return askServer("/push", { address: endpoint, p256dh: keys.p256dh, auth: keys.auth, hello });
 }
+// Which part said no, so that a picture of this page is enough to know what to fix.
+const whyNot = (e) => e.browser ? `הדפדפן לא הפעיל אותן (${e.name}).`
+  : e.status === 422 ? "השרת לא מכיר את שירות ההתראות של הדפדפן הזה."
+  : e.status ? `השרת ענה ${e.status}.` : `לא הגיעה תשובה (${e.name}).`;
 async function alertsOn() {
   showAlerts("busy");
   // First of all, while the tap still counts: some browsers show the question only right after one.
@@ -546,9 +552,9 @@ async function alertsOn() {
   try {
     const { sent } = await register(true);
     want(sent);
-    showAlerts(sent ? "on" : "failed");
+    showAlerts(sent ? "on" : "failed", sent ? "" : "ההתראה הראשונה לא יצאה.");
   } catch (e) {
-    showAlerts("failed");
+    showAlerts("failed", whyNot(e));
     if (e.status === 401) { setKey(""); lock(true); }
   } finally {
     clearTimeout(slow);

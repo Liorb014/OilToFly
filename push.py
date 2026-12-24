@@ -38,8 +38,10 @@ log = logging.getLogger("uvicorn.error")  # the server's own log: Render's Logs,
 NAMES = {"oiltofly": "OilToFly", "colonist": "Colonist Rush", "fingler": "Secret Fingler", "casino": "Casino 81"}
 ALL = "המשחקים שלי"
 ABOUT = "https://game-leads.onrender.com"  # who sends, for the push service
-# The push services of Chrome (and most Android browsers), Firefox, Safari and Edge. The server calls no other address.
-SERVICES = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com", ".notify.windows.com")
+# The push services of Chrome, of other browsers made from Chromium (they get Google's second address), Firefox, Safari
+# and Edge. The server calls no other address.
+SERVICES = ("fcm.googleapis.com", "jmt17.google.com", "updates.push.services.mozilla.com", "web.push.apple.com",
+            ".notify.windows.com")
 ADDRESS = re.compile(r"https://[a-z0-9.-]+/[\w.~:/?@!$&'()*+,;=%-]+", re.ASCII)
 PHONES = 10  # browsers with notifications on, at most; the ones that turned them on last stay
 KEEP_FOR = 24 * 60 * 60  # seconds the push service keeps a message for a phone that is off
@@ -125,8 +127,12 @@ def reachable(address):
 
 def add(address, p256dh, auth):
     """Turns notifications on for one browser. ValueError: not an address or keys that can work."""
-    if not reachable(address) or len(unb64(auth)) != 16:
+    if not reachable(address):
+        host = re.match(r"https?://([a-z0-9.-]{1,80})", address)  # the host alone: the rest is private to that browser
+        log.warning("[push] a browser whose push service isn't on the list: %s", host[1] if host else "no address")
         raise ValueError("not a push address")
+    if len(unb64(auth)) != 16:
+        raise ValueError("not a browser's key")
     ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), unb64(p256dh))
     with db.transaction(write=True) as con:
         con.execute("""INSERT INTO phones (address, p256dh, auth, owner, added) VALUES (?,?,?,?,?)
