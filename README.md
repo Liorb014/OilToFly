@@ -101,7 +101,7 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   game's server (without it, those addresses answer 404) and type it into the page once; it stays on that phone and goes in
   an `Authorization: Bearer` header, never in the address. Opening it wakes a sleeping free service, which then stays up 15
   minutes, so it stops refreshing by itself 5 minutes after the last tap.
-  Its **history** tab (`#history`) lists every entry to the four games: when it started and how long it lasted.
+  Its **history** tab (`#history`) lists every entry to the four games: who went in, when it started and how long it lasted.
   Its **notifications** button (להפעיל התראות) makes this phone show one each time someone goes into a game, with the game
   and the player's name, also while the page is closed. It works in a browser (Chrome or Opera on Android), once in each
   browser, and not in an Android app that shows the page in a WebView, which has no notifications for pages
@@ -116,9 +116,10 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   from its waiting room on) and visitors (someone who opened a game and never went into a room). Being back within two
   minutes is still the same entry. OilToFly writes its own; the other games send theirs to `POST /entries` with the
   owner's key, or, like Casino 81, with a proof that the game itself confirms when asked. A row has a random id, the
-  game and its times, never a name. Rows from before the history began say so in `source` and show as "about"
-- `push.py` those notifications (Web Push): `entries.py` calls it once for each new entry of a player. A name that another
-  game sends with an entry goes only into the notification, sealed for that one browser, and is never saved. The browsers
+  game, its times and, for a player who chose one, the name they play under (since Dec 24 2026); only the owner's key opens
+  it. Rows from before the history began say so in `source` and show as "about"
+- `push.py` those notifications (Web Push): `entries.py` calls it once for each new entry of a player. The
+  message, with the name, is sealed for that one browser: the push service that passes it on can't read it. The browsers
   are in the `phones` table, turned on and off at `/push` with the owner's key; changing `STATS_KEY` ends them all until the
   page is opened with the new one. The server makes its own signing key the first time and keeps it in `housekeeping`, so
   there is nothing to set up. More than 20 entries in a row become one notification that says there are many

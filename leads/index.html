@@ -15,8 +15,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="המשחקים שלי">
 <style>
-  /* The activity page: how many are playing in each game right now, and the history of entries. No names on it: a
-     player's name comes only in the notification on the owner's phone. */
+  /* The activity page: how many are playing in each game right now, and the history of entries, with the
+     players' names, for the owner alone. */
   /* Plain, quiet colors: dark grey by default, light grey when the phone is in light mode. */
   :root { color-scheme:dark light; --bg:#14171c; --panel:#1c2027; --well:#16191f; --ink:#e8eaed; --muted:#9aa3ad;
           --line:#2a2f38; --accent:#7cc4ff; --on:#3ecf8e; --off:#5c6570; --wait:#d9b25a; --bad:#ef7f7f }
@@ -96,7 +96,9 @@
   .entries { list-style:none; margin:0; padding:0; background:var(--panel); border:1px solid var(--line); border-radius:16px }
   .entries li { display:grid; grid-template-columns:1fr auto; gap:1px 12px; padding:11px 14px; border-top:1px solid var(--line) }
   .entries li:first-child { border-top:0 }
-  .entries b { font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .entries .what { min-width:0; overflow-wrap:anywhere }
+  .entries b { font-weight:600; white-space:nowrap }
+  .entries .who { color:var(--accent) }
   .entries .long { text-align:left; font-variant-numeric:tabular-nums }
   .entries small { color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums }
   .entries small:last-child { text-align:left }
@@ -146,7 +148,8 @@
   <footer>
     <p class="then"><b>שחקן:</b> מי שנכנס לחדר, ובקזינו מי שהתחבר. <b>מבקר:</b> מי שפתח את המשחק ולא נכנס לחדר.</p>
     <p id="noalerts" hidden>התראות על כניסות מפעילים כשהדף הזה פתוח בדפדפן, למשל Opera או כרום. באפליקציה הן לא עובדות.</p>
-    <p class="then">מי שהתנתק וחזר תוך שתי דקות נספר ככניסה אחת. בוטים לא נספרים, ושמות לא נשמרים.</p>
+    <p class="then">מי שהתנתק וחזר תוך שתי דקות נספר ככניסה אחת. בוטים לא נספרים.</p>
+    <p class="then">כניסה בלי שם: השחקן לא בחר שם, או שנכנס לפני שהשמות התחילו להישמר.</p>
     <p class="then">״בערך״ מסמן כניסות מלפני שההיסטוריה התחילה, לפי יומן השרת או לפי המהלכים במשחק.</p>
     <p id="updated" class="live"></p>
     <p class="live">מבקרים הם מי שפתח את המשחק ועוד לא נכנס לחדר. הזיכרון הוא של כל השרת של המשחק, הבוטים כלולים בו.</p>
@@ -327,7 +330,7 @@ function summarize() {
   el.textContent = text;
 }
 
-// ---- The history: when each entry started and how long it lasted. OilToFly keeps it for all the games, so looking
+// ---- The history: who went in, when each entry started and how long it lasted. OilToFly keeps it for all the games, so looking
 // at it wakes no other game. ----
 const KINDS = [["player", "שחקנים"], ["visitor", "מבקרים"]];
 const shown = { kind: "player", game: "", rows: [], more: false, asked: 0 };
@@ -352,8 +355,10 @@ function dayName(d) {
 }
 function entryRow(e) {
   const from = new Date(e.start), to = e.now ? new Date() : new Date(e.end), long = Math.max(0, to - from);
-  const li = el("li");
-  li.append(el("b", nameOf(e.game)));
+  const li = el("li"), what = el("div", "", "what");
+  what.append(el("b", nameOf(e.game)));
+  if (e.name) what.append(" ", el("bdi", e.name, "who"));  // bdi: a name in English or Hebrew, each in its own direction
+  li.append(what);
   li.append(el("span", !e.exact && !long ? "משך לא ידוע" : e.exact || long < 60000 ? lasted(long) : `בערך ${lasted(long)}`, "long"));
   li.append(el("small", e.now || clock(from) === clock(to) ? clock(from) : `${clock(from)} עד ${clock(to)}`));
   li.append(e.now ? el("small", "בפנים עכשיו", "in") : el("small", e.people > 1 ? `עד ${e.people} שחקנים יחד` : ""));
@@ -407,7 +412,7 @@ async function loadHistory(older) {
 }
 function lastEntry() {
   const e = shown.rows[0], who = shown.kind === "player" ? "שחקן אחרון" : "מבקר אחרון";
-  document.getElementById("summary").textContent = !e ? "אין עדיין כניסות" : `${who}: ${nameOf(e.game)}, ${e.now ? "בפנים עכשיו" : ago(e.end)}`;
+  document.getElementById("summary").textContent = !e ? "אין עדיין כניסות" : `${who}: ${e.name ? `\u2068${e.name}\u2069 ב-` : ""}${nameOf(e.game)}, ${e.now ? "בפנים עכשיו" : ago(e.end)}`;
 }
 function choose(box, options, set) {
   document.getElementById(box).append(...options.map(([value, text]) => {

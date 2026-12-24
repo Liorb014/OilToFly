@@ -248,13 +248,16 @@ def test_older_entries_come_page_by_page_and_by_game(clock):
     assert client.get("/entries", params={"game": "chess"}, headers=OWNER).status_code == 422
 
 
-def test_the_history_never_says_who_it_was(clock):
+def test_the_history_says_who_went_in_and_nothing_else(clock):
     a = player("hist_named")
     gid = game_with_bot(a)
     client.get(f"/games/{gid}/stamp", headers=a)
-    text = client.get("/entries", headers=OWNER).text
-    assert "hist_named" not in text and "Secret plan" not in text
-    assert set(history()[0]) == {"game", "start", "end", "people", "now", "exact"}
+    client.post("/here", json={"id": "tab-of-nobody"})
+    assert "Secret plan" not in client.get("/entries", headers=OWNER).text  # the game's own name
+    assert set(history()[0]) == {"game", "name", "start", "end", "people", "now", "exact"}
+    assert [r["name"].startswith("hist_named") for r in history()] == [True]
+    assert [r["name"] for r in history("visitor")] == [None]
+    assert client.get("/entries").status_code == 401 and client.get("/entries", headers=a).status_code == 401
 
 
 @pytest.fixture
@@ -286,14 +289,18 @@ def test_a_player_going_in_is_told_once_with_their_name(clock, told):
     assert len(told) == 2
 
 
-def test_the_other_games_send_a_name_that_is_told_and_never_kept(clock, told):
+def test_the_other_games_send_a_name_that_is_told_and_kept(clock, told):
     row = {"game": "fingler", "kind": "player", "start": ms(clock.at), "end": ms(clock.at), "inside": True}
-    assert send({**row, "id": "named-0001", "name": "Dana"}, {**row, "id": "named-0002", "kind": "visitor"}) == 204
+    assert send({**row, "id": "named-0001", "name": "Dana"}, {**row, "id": "named-0002", "kind": "visitor", "name": "Nobody"},
+                {**row, "id": "named-0003"}) == 204
+    assert sorted(str(r["name"]) for r in history()) == ["Dana", "None"] and [r["name"] for r in history("visitor")] == [None]
     clock.on(300)
-    assert send({**row, "id": "named-0001", "name": "Dana", "end": ms(clock.at)}) == 204
-    assert [(game, name) for game, name, _ in told] == [("fingler", "Dana")]
-    assert "Dana" not in client.get("/entries", headers=OWNER).text
-    assert "Dana" not in str([tuple(dict(r).values()) for r in db.rows("SELECT * FROM entries")])
+    # The first name stays, also when a later note has none; one who chose a name only after going in gets it then.
+    assert send({**row, "id": "named-0001", "name": "Dana 2", "end": ms(clock.at)}, {**row, "id": "named-0003", "name": "  דנה\n"}) == 204
+    clock.on(300)
+    assert send({**row, "id": "named-0001", "end": ms(clock.at)}, {**row, "id": "named-0003", "end": ms(clock.at)}) == 204
+    assert sorted(r["name"] for r in history()) == ["Dana", "דנה"]
+    assert [(game, name) for game, name, _ in told] == [("fingler", "Dana"), ("fingler", None)]
     # Whatever a name looks like, or none at all, its entry is taken: a name must never cost the history a row.
     odd = [None, 7, ["x"], {"a": 1}, "x" * 5000, "half an emoji \ud83d"]
     for i, name in enumerate(odd):
@@ -301,7 +308,8 @@ def test_the_other_games_send_a_name_that_is_told_and_never_kept(clock, told):
         r = client.post("/entries", content=body, headers={**OWNER, "Content-Type": "application/json"})
         assert r.status_code == 204, (name, r.text)
     assert send({**row, "id": "nameless-1"}) == 204
-    assert len(history()) == len(odd) + 2 and len(told) == len(odd) + 2
+    assert len(history()) == len(odd) + 3 and len(told) == len(odd) + 3
+    assert {r["name"] for r in history()} == {"Dana", "דנה", None, "x" * push.NAME_LENGTH, "half an emoji"}
 
 
 def test_only_the_owner_turns_notifications_on_and_off(clock, monkeypatch):

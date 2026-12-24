@@ -225,10 +225,11 @@ def test_an_entry_from_another_game_is_told_once(phones):
     assert db.one("SELECT COUNT(*) AS n FROM entries")["n"] == 4
 
 
-def test_names_are_never_kept(phones):
+def test_a_name_is_kept_in_the_history_alone(phones):
     phones("a")
-    entries.take([sent("entry-0001", name="Someone Special")], NOW)
-    for table in ("entries", "phones", "housekeeping"):
+    entries.take([sent("entry-0001", name="Someone\n Special")], NOW)
+    assert [e["name"] for e in entries.page(NOW, "player")["entries"]] == ["Someone Special"]
+    for table in ("phones", "housekeeping"):
         assert "Special" not in str([tuple(dict(r).values()) for r in db.rows(f"SELECT * FROM {table}")])
 
 

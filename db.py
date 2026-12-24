@@ -48,7 +48,7 @@ TABLES = [
     # Open tabs of the game, for the owner's activity page: a random id each tab makes, and when it last said
     # it is open (server.py /here). Rows older than a few minutes are deleted as new ones come in.
     """CREATE TABLE IF NOT EXISTS visitors (id TEXT PRIMARY KEY, seen TEXT NOT NULL)""",
-    # Every entry to the owner's games, for the history on that page (entries.py). Never says who it was.
+    # Every entry to the owner's games, for the history on that page (entries.py).
     # inside: 1 while they are still in; people: more than 1 only in old rows about a whole group;
     # source: 'live', or for older entries where they were put together from: 'log', 'games'.
     """CREATE TABLE IF NOT EXISTS entries (
@@ -73,6 +73,7 @@ COLUMNS = [
     ("games", "code", "TEXT"),
     ("games", "rematch_id", "INTEGER"),
     ("players", "entry", "TEXT"),  # the player's latest row in entries
+    ("entries", "name", "TEXT"),  # the name a player went in with; empty for visitors and most older rows
     ("visitors", "entry", "TEXT"),  # this tab's row in entries, or 'played' once it has been in a game
 ]
 
