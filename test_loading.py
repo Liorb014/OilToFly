@@ -20,7 +20,7 @@ def test_says_it_is_up_to_the_page_on_another_address():
 
 
 def test_marks_every_answer_as_its_own():
-    for path in ("/", "/healthz", "/live/", "/loading.html", "/nothing-here", "/me"):
+    for path in ("/", "/healthz", "/live/sw.js", "/loading.html", "/nothing-here", "/me"):
         assert client.get(path).headers["x-game"] == "oiltofly", path
 
 

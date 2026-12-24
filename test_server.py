@@ -3,9 +3,11 @@ import heapq
 import math
 import os
 import random
+import re
 import secrets
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 os.environ["OILTOFLY_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["CLEANUP_EVERY_MINUTES"] = "0"  # no background cleanup during the tests
@@ -892,7 +894,7 @@ def test_stats_are_for_the_owner_only(monkeypatch):
         assert r.status_code == 401 and "players" not in r.text, asked
         assert r.headers["www-authenticate"] == "Bearer"
     r = client.get("/stats", headers=OWNER)
-    assert r.status_code == 200 and "access-control-allow-origin" not in r.headers   # only its own page reads it
+    assert r.status_code == 200 and "access-control-allow-origin" not in r.headers
     assert client.get("/stats", headers={"Authorization": "bearer test-owner-key"}).status_code == 200
 
 
@@ -940,12 +942,28 @@ def test_visitors_are_open_tabs_beyond_the_players(monkeypatch):
     assert client.get("/stats", headers=OWNER).json()["visitors"] == max(0, 2 - now["players"])
 
 
-def test_the_activity_page_and_its_files():
-    assert client.get("/live", follow_redirects=False).headers["location"] == "/live/"
-    page = client.get("/live/")
-    assert page.status_code == 200 and 'lang="he"' in page.text and "/stats" in page.text
-    for name, kind in server.LIVE_FILES.items():
-        r = client.get(f"/live/{name}")
-        assert r.status_code == 200 and r.headers["content-type"].startswith(kind), name
+def test_only_the_activity_page_may_read_the_numbers_from_another_address(monkeypatch):
+    monkeypatch.setenv("STATS_KEY", "test-owner-key")
+    page, elsewhere = {"Origin": server.LEADS}, {"Origin": "https://example.com"}
+    for path in ("/stats", "/entries"):
+        asks = {"Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization"}
+        r = client.options(path, headers={**page, **asks})   # browsers ask this before they send the key
+        assert r.status_code == 200 and r.headers["access-control-allow-origin"] == server.LEADS, path
+        assert "authorization" in r.headers["access-control-allow-headers"].lower()
+        assert "access-control-allow-origin" not in client.options(path, headers={**elsewhere, **asks}).headers
+        for key, status in ((OWNER, 200), ({"Authorization": "Bearer wrong"}, 401)):
+            r = client.get(path, headers={**page, **key})
+            assert (r.status_code, r.headers["access-control-allow-origin"]) == (status, server.LEADS), path
+            assert "access-control-allow-origin" not in client.get(path, headers={**elsewhere, **key}).headers
+
+
+def test_the_activity_page_moved_to_its_own_address():
+    for old in ("/live", "/live/"):
+        r = client.get(old, follow_redirects=False)
+        assert r.status_code == 307 and r.headers["location"] == server.LEADS + "/", old
+    worker = client.get("/live/sw.js")   # clears the copy that phones kept of the page here
+    assert worker.headers["content-type"].startswith("text/javascript") and "unregister" in worker.text
     assert client.get("/live/index.html").status_code == 404
-    assert client.get("/live/..%2Fserver.py").status_code == 404
+    page = (Path(server.__file__).parent / "leads" / "index.html").read_text(encoding="utf-8")
+    assert 'lang="he"' in page and "`${OILTOFLY}/stats`" in page
+    assert re.search(r'const OILTOFLY = "https://oiltofly-qgyt\.onrender\.com"', page)

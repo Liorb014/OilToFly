@@ -90,16 +90,18 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - `k8s/control.ps1` (and `k8s/control/`) the control app: watches the pods live, shows what crashed and why, and fixes
   it from this computer or your phone, by itself in auto mode (see DEPLOY.md)
 - `tools/loadtest.py` hundreds of simulated players at once, to see how many the server can take (see DEPLOY.md)
-- `static/live/` the activity page at `/live/`: how many are playing now in OilToFly, Colonist Rush, Secret Fingler and Casino 81,
+- `leads/` the activity page, at https://game-leads.onrender.com, a free static site (Render: root directory `leads`), so it
+  opens at once and never sleeps. It shows how many are playing now in OilToFly, Colonist Rush, Secret Fingler and Casino 81,
   how many have a game open without being in a room yet (visitors: each open tab says so every 30 seconds, here to
   `POST /here` with a random id, kept 75 seconds in the `visitors` table), the bots in those rooms and each server's memory,
-  refreshed every 20 seconds while it is on screen. On a phone, open it and choose **Add to Home Screen** (iPhone: Share
-  menu in Safari; Android: Chrome's menu) to get it as an app. It reads `/stats` here and `/api/stats` on the other
-  games: counts only, never a name or a join code. The numbers are for the owner alone: set the same secret
-  `STATS_KEY` on each game's server (without it, those addresses answer 404) and type it into the page once; it stays
-  on that phone and goes in an `Authorization: Bearer` header, never in the address. Opening it wakes a sleeping free service, which then stays up 15
+  refreshed every 20 seconds while it is on screen. Its old address here, `/live/`, leads there. On a phone, open it and
+  choose **Add to Home Screen** (iPhone: Share menu in Safari; Android: Chrome's menu) to get it as an app. It reads
+  `/stats` here (only that address may ask from a browser: `LEADS` in `server.py`) and `/api/stats` on the other games:
+  counts only, never a name or a join code. The numbers are for the owner alone: set the same secret `STATS_KEY` on each
+  game's server (without it, those addresses answer 404) and type it into the page once; it stays on that phone and goes in
+  an `Authorization: Bearer` header, never in the address. Opening it wakes a sleeping free service, which then stays up 15
   minutes, so it stops refreshing by itself 5 minutes after the last tap.
-  Its **history** tab (`/live/#history`) lists every entry to the four games: when it started and how long it lasted.
+  Its **history** tab (`#history`) lists every entry to the four games: when it started and how long it lasted.
 - `loading/` the page players see while a sleeping server wakes up, instead of the host's page: `site/index.html` is one file
   in the game's look, in Hebrew and English. It asks `/healthz` every 2.5 seconds, opens the game by itself the moment it
   answers, and offers **Try again** after 75 seconds. The service worker `sw.js` shows it at the game's own address, in

@@ -1,6 +1,6 @@
 """The history of entries to the owner's games: when each one started and how long it lasted.
 
-One row for each entry, for the four games on the owner's activity page (/live/). OilToFly writes its own rows here;
+One row for each entry, for the four games on the owner's activity page (leads/). OilToFly writes its own rows here;
 the other games send theirs to POST /entries (server.py). A row never says who it was: no name, no address, no join
 code. Two kinds:
   player   someone who was in a room (in OilToFly: had a game open, from its waiting room on)

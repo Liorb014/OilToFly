@@ -8,6 +8,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 os.environ.setdefault("OILTOFLY_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
 os.environ["CLEANUP_EVERY_MINUTES"] = "0"
@@ -348,7 +349,7 @@ def test_the_history_never_says_who_it_was(clock):
 
 
 def test_the_activity_page_shows_the_history():
-    page = client.get("/live/").text
+    page = (Path(server.__file__).parent / "leads" / "index.html").read_text(encoding="utf-8")
     assert "/entries?" in page and 'data-tab="history"' in page
     for game in entries.GAMES:  # a name for every game in the list
         assert f'id: "{game}"' in page

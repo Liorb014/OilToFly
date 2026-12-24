@@ -13,8 +13,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 import activity
@@ -111,6 +112,12 @@ async def rate_limit(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Game"] = "oiltofly"  # tells loading/sw.js that the game answered, not the host's waking page
     return response
+
+
+# The owner's activity page (leads/) is a site of its own and asks here for the numbers and the history with the owner's
+# key. Added last, so that its answers about the page's address are on refusals too, such as a wrong key.
+LEADS = "https://game-leads.onrender.com"
+app.add_middleware(CORSMiddleware, allow_origins=[LEADS], allow_methods=["GET"], allow_headers=["Authorization"])
 
 
 @app.get("/healthz")
@@ -448,12 +455,9 @@ def loading_worker():
     return Response(LOADING_WORKER, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
-# ---- How many are playing: numbers only, for the owner's activity page (/live/) ----
+# ---- How many are playing: numbers only, for the owner's activity page (leads/) ----
 HERE_WINDOW = 75  # seconds: a tab says it is open every 30 seconds while on screen (static/index.html)
 VISITOR_ID = re.compile(r"[\w-]{8,64}")
-LIVE = Path(__file__).parent / "static" / "live"
-LIVE_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript",
-              "icon-192.png": "image/png", "icon-512.png": "image/png"}
 
 
 def owner_only(authorization: str = Header("")):
@@ -508,7 +512,7 @@ def tab_is_open(body: dict = Body(...)):
 @app.get("/stats", dependencies=[Depends(owner_only)])
 def stats():
     """Who is playing right now, as counts only: never a name, a game's name or a join code.
-    Only the owner can read it (see owner_only); the page at /live/ asks for the key once.
+    Only the owner can read it (see owner_only); the activity page asks for the key once.
     players: people (not bots) whose game screen asked about a running game in the last PLAYING_WINDOW seconds;
     rooms: the running games they are in (a game left behind stays 'active' forever, so status alone overcounts);
     waiting: public lobbies someone opened in the last hour; games_24h: games with a move in the last 24 hours;
@@ -586,18 +590,16 @@ def entry_history(request: Request, kind: str = Query("player", pattern="^(playe
 
 @app.get("/live")
 @app.get("/live/")
-def live_page(request: Request):
-    """The activity page: a web app to add to a phone's home screen (see static/live/)."""
-    if not request.url.path.endswith("/"):  # the service worker only looks after addresses under /live/
-        return Response(status_code=308, headers={"Location": "/live/"})
-    return FileResponse(LIVE / "index.html", headers={"Cache-Control": "no-cache"})
+def activity_page_moved():
+    """The activity page stood here before it got an address of its own."""
+    return RedirectResponse(f"{LEADS}/", headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/live/{name}")
-def live_file(name: str):
-    if name not in LIVE_FILES:
-        raise HTTPException(404, "Not found")
-    return FileResponse(LIVE / name, media_type=LIVE_FILES[name], headers={"Cache-Control": "no-cache"})
+@app.get("/live/sw.js")
+def old_activity_page_worker():
+    """Phones that had the page here ask for its worker again: this one clears the copy they kept."""
+    return FileResponse(Path(__file__).parent / "static" / "live" / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/maps")
