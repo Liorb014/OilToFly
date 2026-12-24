@@ -147,7 +147,7 @@
   </section>
   <footer>
     <p class="then"><b>שחקן:</b> מי שנכנס לחדר, ובקזינו מי שהתחבר. <b>מבקר:</b> מי שפתח את המשחק ולא נכנס לחדר.</p>
-    <p id="noalerts" hidden>התראות על כניסות מפעילים כשהדף הזה פתוח בדפדפן, למשל Opera או כרום. באפליקציה הן לא עובדות.</p>
+    <p id="noalerts" hidden>כאן אין התראות על כניסות. הן עובדות באפליקציה Game Leads מגרסה 1.1, או כשהדף הזה פתוח בדפדפן, למשל Opera או כרום.</p>
     <p class="then">מי שהתנתק וחזר תוך שתי דקות נספר ככניסה אחת. בוטים לא נספרים.</p>
     <p class="then">כניסה בלי שם: השחקן לא בחר שם, או שנכנס לפני שהשמות התחילו להישמר.</p>
     <p class="then">״בערך״ מסמן כניסות מלפני שההיסטוריה התחילה, לפי יומן השרת או לפי המהלכים במשחק.</p>
@@ -499,11 +499,14 @@ document.getElementById("forget").addEventListener("click", () => {
   lock(false);
 });
 // ---- Notifications: one on this phone each time someone goes into a game, with their name. OilToFly's server sends
-// them (push.py there) and sw.js shows them, also while this page is closed. Turned on here, once in each browser. ----
+// them (push.py there) and sw.js shows them, also while this page is closed. Turned on here, once in each browser.
+// The Game Leads app (from version 1.1) has no push for pages, so it takes the same messages by itself: the page asks it
+// through LiorPhone, and it answers in phoneAlerts(). While the app takes them, browsers get none: one for each entry. ----
 const ALERTS = "games-live-alerts";
 const wanted = () => { try { return localStorage.getItem(ALERTS) === "on"; } catch { return false; } };
 const want = (on) => { try { on ? localStorage.setItem(ALERTS, "on") : localStorage.removeItem(ALERTS); } catch {} };
-const canAlert = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const PHONE = window.LiorPhone && typeof LiorPhone.alertsOn === "function" ? LiorPhone : null;  // this is the app
+const canAlert = !!PHONE || ("serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
 const alertsBox = document.getElementById("alerts"), alertsText = alertsBox.querySelector("p"), alertsButton = alertsBox.querySelector("button");
 const SAYS = {  // state: what it says, the button
   off: ["התראה בטלפון כל פעם שמישהו נכנס למשחק, עם השם שלו.", "להפעיל התראות"],
@@ -511,8 +514,13 @@ const SAYS = {  // state: what it says, the button
   waking: ["השרת ישן ומתעורר עכשיו. זה לוקח עד דקה…", "רגע…"],
   on: ["ההתראות פועלות בטלפון הזה.", "לכבות"],
   blocked: ["ההתראות חסומות לדף הזה. לוחצים על הסמל שליד הכתובת למעלה, אחר כך הרשאות והתראות, ומאשרים. ואז שוב כאן:", "להפעיל התראות"],
+  app: ["ההתראות מגיעות עכשיו לאפליקציה Game Leads, אז לא גם לדפדפן הזה.", "לכבות כאן"],
   failed: ["לא הצלחתי להפעיל את ההתראות כרגע.", "לנסות שוב"],
 };
+if (PHONE) Object.assign(SAYS, {
+  on: ["ההתראות מגיעות לאפליקציה, גם כשהיא סגורה. לדפדפן הן כבר לא מגיעות, כדי שלא יגיעו פעמיים.", "לכבות"],
+  blocked: ["ההתראות חסומות לאפליקציה. בהגדרות מאפשרים אותן, וחוזרים לכאן.", "לפתוח את ההגדרות"],
+});
 function showAlerts(state, why = "") {
   alertsBox.hidden = !canAlert;
   document.getElementById("noalerts").hidden = canAlert;
@@ -533,8 +541,35 @@ async function askServer(path, body, key = getKey()) {
 // sw.js, running. It normally is at once; if it can't start, waiting for it would never end.
 const worker = () => Promise.race([navigator.serviceWorker.ready,
   new Promise((_, no) => setTimeout(no, 20_000, new Error("no service worker")))]);
+// What the app says next, of one type; ask() is what makes it speak.
+const waiting = new Set();
+window.phoneAlerts = (m) => { for (const w of [...waiting]) if (m.type === w.type || (m.type === "error" && w.type === "address")) w.heard(m); };
+const phoneSays = (type, ms, ask) => new Promise((yes, no) => {
+  const end = (f, x) => { waiting.delete(w); clearTimeout(late); f(x); };
+  const w = { type, heard: (m) => m.type === "error" ? end(no, Object.assign(new Error(m.why), { phone: m.why })) : end(yes, m) };
+  const late = setTimeout(() => end(no, Object.assign(new Error(type), { phone: type === "arrived" ? "arrived" : "no answer" })), ms);
+  waiting.add(w);
+  ask?.();
+});
+async function registerApp(hello) {
+  const { key } = await askServer("/push");
+  const at = await phoneSays("address", 60_000, () => PHONE.alertsOn(key));
+  const me = { address: at.endpoint, p256dh: at.p256dh, auth: at.auth };
+  if (!hello) return askServer("/push", { ...me, app: true });
+  const came = phoneSays("arrived", 45_000);
+  came.catch(() => {});
+  try {
+    if (!(await askServer("/push", { ...me, hello })).sent) return { sent: false };
+    await came;  // it really arrives here: only now do the browsers stop getting them
+  } catch (e) {
+    askServer("/push/off", { address: me.address }).catch(() => {});
+    throw e;
+  }
+  return { ...(await askServer("/push", { ...me, app: true })), sent: true };
+}
 // Tells the server where this browser takes notifications. hello: the server sends the first one at once.
 async function register(hello) {
+  if (PHONE) return registerApp(hello);
   const key = fromB64((await askServer("/push")).key);
   const at = (await worker()).pushManager;
   let sub = await at.getSubscription();
@@ -546,18 +581,22 @@ async function register(hello) {
   return askServer("/push", { address: endpoint, p256dh: keys.p256dh, auth: keys.auth, hello });
 }
 // Which part said no, so that a picture of this page is enough to know what to fix.
-const whyNot = (e) => e.browser ? `הדפדפן לא הפעיל אותן (${e.name}).`
+const whyNot = (e) => e.phone === "arrived" ? "ההתראה הראשונה נשלחה ולא הגיעה לאפליקציה."
+  : e.phone ? `שירותי Google בטלפון לא הפעילו אותן (${e.phone}).`
+  : e.browser ? `הדפדפן לא הפעיל אותן (${e.name}).`
   : e.status === 422 ? "השרת לא מכיר את שירות ההתראות של הדפדפן הזה."
   : e.status ? `השרת ענה ${e.status}.` : `לא הגיעה תשובה (${e.name}).`;
 async function alertsOn() {
   showAlerts("busy");
   // First of all, while the tap still counts: some browsers show the question only right after one.
-  if (await Notification.requestPermission() !== "granted") return showAlerts(Notification.permission === "denied" ? "blocked" : "off");
+  if (PHONE) {
+    if (!(await phoneSays("allowed", 10 * 60_000, () => PHONE.alertsAllow())).yes) return showAlerts("blocked");
+  } else if (await Notification.requestPermission() !== "granted") return showAlerts(Notification.permission === "denied" ? "blocked" : "off");
   const slow = setTimeout(() => showAlerts("waking"), SLOW);
   try {
-    const { sent } = await register(true);
+    const { sent, app } = await register(true);
     want(sent);
-    showAlerts(sent ? "on" : "failed", sent ? "" : "ההתראה הראשונה לא יצאה.");
+    showAlerts(!sent ? "failed" : app && !PHONE ? "app" : "on", sent ? "" : "ההתראה הראשונה לא יצאה.");
   } catch (e) {
     showAlerts("failed", whyNot(e));
     if (e.status === 401) { setKey(""); lock(true); }
@@ -569,19 +608,33 @@ async function alertsOff() {
   const key = getKey();  // "forget the key" takes it away right after this
   want(false);
   showAlerts("off");
+  if (PHONE) {
+    const address = PHONE.alertsAddress();
+    PHONE.alertsOff();
+    if (address) askServer("/push/off", { address }, key).catch(() => {});  // and the browsers get them again
+    return;
+  }
   try {
     const sub = await (await worker()).pushManager.getSubscription();
     // Either one is enough: without the first, the server hears that the address is gone the next time it sends.
     if (sub) await Promise.allSettled([askServer("/push/off", { address: sub.endpoint }, key), sub.unsubscribe()]);
   } catch {}
 }
-alertsButton.addEventListener("click", () => (alertsBox.dataset.state === "on" ? alertsOff() : alertsOn()));
+alertsButton.addEventListener("click", () => {
+  const state = alertsBox.dataset.state;
+  if (state === "blocked" && PHONE) return PHONE.alertsSettings();
+  return ["on", "app"].includes(state) ? alertsOff() : alertsOn();
+});
+if (PHONE) document.addEventListener("visibilitychange", () => {  // back from the phone's settings
+  if (document.visibilityState === "visible" && alertsBox.dataset.state === "blocked" && PHONE.alertsAllowed()) startAlerts();
+});
 // Every time the page opens, the server hears again that this phone wants them, so nothing lost on the way stays lost.
 function startAlerts() {
   if (!canAlert || !wanted()) return showAlerts("off");
-  if (Notification.permission !== "granted") return showAlerts(Notification.permission === "denied" ? "blocked" : "off");
+  if (PHONE ? !PHONE.alertsAllowed() : Notification.permission !== "granted")
+    return showAlerts(PHONE || Notification.permission === "denied" ? "blocked" : "off");
   showAlerts("on");
-  if (getKey()) register(false).catch(() => {});
+  if (getKey()) register(false).then((r) => { if (r.app && !PHONE && wanted()) showAlerts("app"); }).catch(() => {});
 }
 startAlerts();
 

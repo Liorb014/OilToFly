@@ -591,6 +591,7 @@ class Phone(BaseModel):
     p256dh: str = Field(max_length=120)
     auth: str = Field(max_length=60)
     hello: bool = False  # send the first notification now
+    app: bool = False  # the Game Leads app, after the first one arrived there: from now on it alone gets them
 
 
 class PhoneAddress(BaseModel):
@@ -605,12 +606,14 @@ def push_key():
 
 @app.post("/push", dependencies=[Depends(owner_only)])
 def push_on(body: Phone):
-    """Turns them on for one browser. sent: whether its push service took the first notification (asked with hello)."""
+    """Turns them on for one browser or the app. sent: whether its push service took the first notification (asked with
+    hello). app: whether they go to the app now, and not to browsers."""
     try:
-        push.add(body.address, body.p256dh, body.auth)
+        push.add(body.address, body.p256dh, body.auth, body.app)
     except ValueError:
         raise HTTPException(422, "This browser's notifications can't be reached from here")
-    return JSONResponse({"sent": push.hello(body.address) if body.hello else None}, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"sent": push.hello(body.address) if body.hello else None, "app": push.in_app()},
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.post("/push/off", status_code=204, dependencies=[Depends(owner_only)])
