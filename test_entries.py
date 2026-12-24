@@ -1,4 +1,6 @@
-"""entries.py: the history of entries to the owner's four games, and how the other games send theirs."""
+"""entries.py: the history of entries to the owner's four games, how the other games send theirs, and which of them are
+told to the owner's phone (push.py; what goes out is tested in test_push.py)."""
+import json
 import os
 import secrets
 import tempfile
@@ -18,7 +20,9 @@ from fastapi.testclient import TestClient
 
 import db
 import entries
+import push
 import server
+from test_push import Browser
 
 client = TestClient(server.app)
 OWNER = {"Authorization": "Bearer test-owner-key"}
@@ -251,6 +255,86 @@ def test_the_history_never_says_who_it_was(clock):
     text = client.get("/entries", headers=OWNER).text
     assert "hist_named" not in text and "Secret plan" not in text
     assert set(history()[0]) == {"game", "start", "end", "people", "now", "exact"}
+
+
+@pytest.fixture
+def told(clock, monkeypatch):
+    """What push.py was asked to tell the owner: (game, name, start)."""
+    calls = []
+    monkeypatch.setattr(push, "entered", lambda game, name, at, entry: calls.append((game, name, at)))
+    return calls
+
+
+def test_a_player_going_in_is_told_once_with_their_name(clock, told):
+    r = client.post("/players", json={"username": f"told_{secrets.token_hex(3)}"}).json()
+    a = {"Authorization": f"Bearer {r['token']}"}
+    client.post("/here", json={"id": "tab-of-told"})  # a visitor so far: nobody hears of that
+    gid = game_with_bot(a)
+    stamp = lambda: client.get(f"/games/{gid}/stamp", headers=a)
+    assert told == []
+    stamp()
+    assert told == [("oiltofly", r["username"], clock.at)]
+    clock.on(60)
+    client.post(f"/games/{gid}/start", headers=a)
+    stamp()
+    client.post(f"/games/{gid}/leave", json={}, headers=a)
+    clock.on(110)  # back within two minutes
+    stamp()
+    assert len(told) == 1
+    clock.on(130)
+    stamp()
+    assert len(told) == 2
+
+
+def test_the_other_games_send_a_name_that_is_told_and_never_kept(clock, told):
+    row = {"game": "fingler", "kind": "player", "start": ms(clock.at), "end": ms(clock.at), "inside": True}
+    assert send({**row, "id": "named-0001", "name": "Dana"}, {**row, "id": "named-0002", "kind": "visitor"}) == 204
+    clock.on(300)
+    assert send({**row, "id": "named-0001", "name": "Dana", "end": ms(clock.at)}) == 204
+    assert [(game, name) for game, name, _ in told] == [("fingler", "Dana")]
+    assert "Dana" not in client.get("/entries", headers=OWNER).text
+    assert "Dana" not in str([tuple(dict(r).values()) for r in db.rows("SELECT * FROM entries")])
+    # Whatever a name looks like, or none at all, its entry is taken: a name must never cost the history a row.
+    odd = [None, 7, ["x"], {"a": 1}, "x" * 5000, "half an emoji \ud83d"]
+    for i, name in enumerate(odd):
+        body = json.dumps({"entries": [{**row, "id": f"odd-name-{i}", "name": name}]})
+        r = client.post("/entries", content=body, headers={**OWNER, "Content-Type": "application/json"})
+        assert r.status_code == 204, (name, r.text)
+    assert send({**row, "id": "nameless-1"}) == 204
+    assert len(history()) == len(odd) + 2 and len(told) == len(odd) + 2
+
+
+def test_only_the_owner_turns_notifications_on_and_off(clock, monkeypatch):
+    db.run("DELETE FROM phones")
+    phone = Browser("mine")
+    monkeypatch.setattr(push, "deliver", lambda address, body, headers: phone.take(body, headers))
+    asks = (("get", "/push", None), ("post", "/push", phone.keys), ("post", "/push/off", {"address": phone.address}))
+    for headers in ({}, {"Authorization": "Bearer wrong"}, player("push_x")):
+        for method, path, body in asks:
+            r = getattr(client, method)(path, headers=headers, **({"json": body} if body else {}))
+            assert r.status_code == 401 and "key" not in r.json(), path
+    assert db.rows("SELECT * FROM phones") == []
+
+    assert client.get("/push", headers=OWNER).json() == {"key": push.public()}
+    assert client.post("/push", json=phone.keys, headers=OWNER).json() == {"sent": None} and phone.got == []
+    assert client.post("/push", json={**phone.keys, "hello": True}, headers=OWNER).json() == {"sent": True}
+    assert [m["tag"] for m in phone.got] == ["hello"] and len(push.phones()) == 1
+    phone.answers = [403]
+    assert client.post("/push", json={**phone.keys, "hello": True}, headers=OWNER).json() == {"sent": False}
+    for bad in ({"address": "https://example.com/x"}, {"p256dh": "x"}, {"auth": ""}, {"address": "x" * 1001}):
+        assert client.post("/push", json={**phone.keys, **bad}, headers=OWNER).status_code == 422, bad
+    assert client.post("/push/off", json={"address": phone.address}, headers=OWNER).status_code == 204
+    assert push.phones() == []
+    monkeypatch.delenv("STATS_KEY")
+    for method, path, body in asks:
+        assert getattr(client, method)(path, headers=OWNER, **({"json": body} if body else {})).status_code == 404
+
+
+def test_the_activity_page_may_turn_notifications_on_from_its_own_address(clock):
+    asks = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type"}
+    r = client.options("/push", headers={"Origin": server.LEADS, **asks})
+    assert r.status_code == 200 and "POST" in r.headers["access-control-allow-methods"]
+    assert "access-control-allow-origin" not in client.options("/push", headers={"Origin": "https://example.com", **asks}).headers
 
 
 def test_the_activity_page_shows_the_history():

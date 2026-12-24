@@ -54,6 +54,10 @@ TABLES = [
     """CREATE TABLE IF NOT EXISTS entries (
   id TEXT PRIMARY KEY, game TEXT NOT NULL, kind TEXT NOT NULL, started TEXT NOT NULL, ended TEXT NOT NULL,
   inside INTEGER NOT NULL DEFAULT 0, people INTEGER NOT NULL DEFAULT 1, source TEXT NOT NULL DEFAULT 'live')""",
+    # The owner's browsers that get a notification for each entry (push.py): the address of the browser's push service,
+    # its public key and secret for sealing messages, and which STATS_KEY turned it on (a digest).
+    """CREATE TABLE IF NOT EXISTS phones (address TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+  owner TEXT NOT NULL, added TEXT NOT NULL)""",
 ]
 
 # Columns added after the first version; existing databases get them on start.

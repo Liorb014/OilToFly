@@ -2,7 +2,7 @@
 
 One row for each entry, for the four games on the owner's activity page (leads/). OilToFly writes its own rows here;
 the other games send theirs to POST /entries (server.py). A row never says who it was: no name, no address, no join
-code. Two kinds:
+code. A name that comes with a new entry goes only into the owner's notification about it (push.py). Two kinds:
   player   someone who was in a room (in OilToFly: had a game open, from its waiting room on)
   visitor  someone who opened the game and never went into a room; if they do go in, their visitor row is deleted
 Someone who drops out and is back within GAP is still in the same entry.
@@ -18,6 +18,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import db
+import push
 
 log = logging.getLogger("uvicorn.error")  # the server's own log: Render's Logs, docker compose logs, kubectl logs
 
@@ -35,6 +36,7 @@ VISITORS_A_DAY = 3000  # new visitor rows a day at most, so made-up tabs can't f
 # 5 minutes; OilToFly's own screens say so every few seconds, and its visitors' tabs every 30 seconds.
 STILL_HERE = {"player": timedelta(seconds=30), "visitor": timedelta(seconds=75)}
 STILL_HERE_SENT = timedelta(minutes=12)
+NEWS = timedelta(hours=1)  # a player's entry that reaches us later than this gets no notification any more
 
 marked = {}  # player -> when this process last noted that they are here
 marking = threading.Lock()
@@ -57,8 +59,9 @@ def never_in_the_way(fn):
 
 
 @never_in_the_way
-def player_here(player_id, at):
-    """This player's screen just asked about their game. Called with every such request; writes every MARK_EVERY seconds."""
+def player_here(player_id, at, name=None):
+    """This player's screen just asked about their game. Called with every such request; writes every MARK_EVERY seconds.
+    name: for the notification alone, if this starts an entry."""
     now = time.monotonic()
     with marking:
         if now - marked.get(player_id, -MARK_EVERY) < MARK_EVERY:
@@ -79,7 +82,9 @@ def player_here(player_id, at):
         if mine is None or (mine["entry"] and con.one("SELECT 1 AS x FROM entries WHERE id = ? AND ended >= ?",
                                                       (mine["entry"], stamp(at - GAP)))):
             return
-        con.execute("UPDATE players SET entry = ? WHERE id = ?", (begin(con, "oiltofly", "player", at), player_id))
+        entry = begin(con, "oiltofly", "player", at)
+        con.execute("UPDATE players SET entry = ? WHERE id = ?", (entry, player_id))
+    push.entered("oiltofly", name, at, entry)
 
 
 @never_in_the_way
@@ -133,7 +138,9 @@ def proven(games, proof):
 
 
 def take(sent, at):
-    """Rows another game sent. The same entry comes again and again while it lasts, and may arrive twice or late."""
+    """Rows another game sent. The same entry comes again and again while it lasts, and may arrive twice or late.
+    A player's entry that is new here is told to the owner's phone, once."""
+    new = []
     with db.transaction(write=True) as con:
         room = room_for_visitors(con, at) if any(e.kind == "visitor" and not e.drop for e in sent) else 0
         for e in sent:
@@ -149,9 +156,18 @@ def take(sent, at):
                 room -= 1
                 if room < 0:
                     continue
-            con.execute("""INSERT INTO entries (id, game, kind, started, ended, inside) VALUES (?,?,?,?,?,?)
-                ON CONFLICT (id) DO NOTHING""",
-                        (e.id, e.game, e.kind, stamp(min(end, moment(e.start))), stamp(end), inside))
+            start = min(end, moment(e.start))
+            added = con.one("""INSERT INTO entries (id, game, kind, started, ended, inside) VALUES (?,?,?,?,?,?)
+                ON CONFLICT (id) DO NOTHING RETURNING id""", (e.id, e.game, e.kind, stamp(start), stamp(end), inside))
+            if added and e.kind == "player" and at - start <= NEWS:
+                new.append((e.game, e.name, start, e.id))
+    for entry in new:
+        tell(*entry)
+
+
+@never_in_the_way
+def tell(game, name, start, entry):
+    push.entered(game, name, start, entry)
 
 
 def moment(ms):

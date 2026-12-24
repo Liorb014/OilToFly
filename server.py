@@ -11,6 +11,7 @@ import secrets
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,6 +27,7 @@ import entries
 import game as rules
 import limits
 import maps
+import push
 
 MIN_PLAYERS, MAX_PLAYERS = 2, 5
 MY_GAMES_LIMIT = 50  # newest finished games shown in "My games"; unfinished ones always come first
@@ -114,10 +116,12 @@ async def rate_limit(request: Request, call_next):
     return response
 
 
-# The owner's activity page (leads/) is a site of its own and asks here for the numbers and the history with the owner's
-# key. Added last, so that its answers about the page's address are on refusals too, such as a wrong key.
+# The owner's activity page (leads/) is a site of its own. With the owner's key it asks here for the numbers and the
+# history, and turns notifications on and off (POST). Added last, so that its answers about the page's address are on
+# refusals too, such as a wrong key.
 LEADS = "https://game-leads.onrender.com"
-app.add_middleware(CORSMiddleware, allow_origins=[LEADS], allow_methods=["GET"], allow_headers=["Authorization"])
+app.add_middleware(CORSMiddleware, allow_origins=[LEADS], allow_methods=["GET", "POST"],
+                   allow_headers=["Authorization", "Content-Type"])
 
 
 @app.get("/healthz")
@@ -552,6 +556,8 @@ class SentEntry(BaseModel):
     end: int = Field(0, ge=0, le=2 ** 42)
     inside: bool = False  # still in, as far as the game knows
     drop: bool = False  # a visitor who went into a room: forget the visitor row
+    name: Any = None  # a player's name, for the owner's notification alone (push.py): never saved. Whatever stands
+    # here, the entry itself is taken
 
 
 class SentEntries(BaseModel):
@@ -576,6 +582,41 @@ def entry_history(kind: str = Query("player", pattern="^(player|visitor)$"),
                   before: datetime | None = None, limit: int = Query(100, ge=1, le=500)):
     """Entries to the four games, newest first: when each started and ended, never who it was. Only for the owner."""
     return JSONResponse(entries.page(moment(), kind, game, before, limit), headers={"Cache-Control": "no-store"})
+
+
+# ---- A notification on the owner's phone for each entry (push.py), turned on and off by the activity page ----
+class Phone(BaseModel):
+    """What a browser gives when it allows notifications: PushSubscription.toJSON(), flat."""
+    address: str = Field(max_length=1000)
+    p256dh: str = Field(max_length=120)
+    auth: str = Field(max_length=60)
+    hello: bool = False  # send the first notification now
+
+
+class PhoneAddress(BaseModel):
+    address: str = Field(max_length=1000)
+
+
+@app.get("/push", dependencies=[Depends(owner_only)])
+def push_key():
+    """The server's public key, which a browser needs to allow notifications from here."""
+    return JSONResponse({"key": push.public()}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/push", dependencies=[Depends(owner_only)])
+def push_on(body: Phone):
+    """Turns them on for one browser. sent: whether its push service took the first notification (asked with hello)."""
+    try:
+        push.add(body.address, body.p256dh, body.auth)
+    except ValueError:
+        raise HTTPException(422, "This browser's notifications can't be reached from here")
+    return JSONResponse({"sent": push.hello(body.address) if body.hello else None}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/push/off", status_code=204, dependencies=[Depends(owner_only)])
+def push_off(body: PhoneAddress):
+    push.remove(body.address)
+    return Response(status_code=204)
 
 
 @app.get("/live")
@@ -882,7 +923,7 @@ def stamp(game_id: int, me=Depends(current_player)):
         db.run(TOUCH, (at.isoformat(), game_id, me["id"]))
         mine["seen"] = at.isoformat()
     if game["status"] != "finished":
-        entries.player_here(me["id"], at)
+        entries.player_here(me["id"], at, me["username"])
     states = "".join(presence(p, active, at)[0][0] for p in people)
     return {"stamp": f"{game['version']}.{len(people)}.{game['status']}.{game['map']}.{game['length']}."
                      f"{states}.{game['said']}.{game['rematch_id']}"}
