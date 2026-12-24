@@ -116,8 +116,9 @@ async def rate_limit(request: Request, call_next):
     return response
 
 
-# The owner's activity page (leads/) is a site of its own and asks here for the numbers and the history, and turns
-# notifications on and off (POST), with the owner's key. Added last, so that its answers about the page's address are on refusals too, such as a wrong key.
+# The owner's activity page (leads/) is a site of its own. With the owner's key it asks here for the numbers and the
+# history, and turns notifications on and off (POST). Added last, so that its answers about the page's address are on
+# refusals too, such as a wrong key.
 LEADS = "https://game-leads.onrender.com"
 app.add_middleware(CORSMiddleware, allow_origins=[LEADS], allow_methods=["GET", "POST"],
                    allow_headers=["Authorization", "Content-Type"])
