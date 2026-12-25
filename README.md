@@ -2,6 +2,8 @@
 
 Online board game for 2-5 players, inspired by Ticket to Ride, with its own map and flight theme.
 
+More of my projects are in [my portfolio](https://liorb014.github.io/).
+
 ## Run
     pip install -r requirements.txt
     uvicorn server:app --port 8000
