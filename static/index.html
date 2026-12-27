@@ -91,6 +91,9 @@
             box-shadow:inset 0 4px 4px -3px #000a; position:sticky; bottom:0; z-index:2 }   /* stays in sight when the map runs past the screen */
   .mapbar h2 { margin:0; font-size:15px; font-weight:900; letter-spacing:.05em; color:inherit }
   .mapbar p { margin:0; font-size:14px }
+  /* On a phone the strip always has room for its longest line, so the panels below don't move when the words change. */
+  .mapbar .room { display:none }
+  @media (max-width:900px) { .mapbar p { display:grid } .mapbar p span { grid-area:1 / 1 } .mapbar .room { display:block; visibility:hidden } }
   .mapbar button { padding:2px 12px; font-weight:700; border-color:#10192a66 }
   .mapbar .notice { flex-basis:100%; margin:0 0 3px; padding:2px 10px; border-radius:6px; background:#10192acc; color:#ffe9a8; font-size:13px }
   .zoombar { position:absolute; right:8px; top:8px; display:flex; gap:6px }
@@ -98,7 +101,7 @@
   @media (max-width:900px) { .zoombar { position:static; justify-content:flex-end; margin-top:6px } }
   .route { cursor:pointer } .route .pop { transition:transform .12s }
   /* a route is drawn in two parts (its line, then its barrels among the others): .hover lights both */
-  .route:hover .pop, .route.hover .pop { transform:scale(1.14) } .route:hover .barrel > path:first-child, .route.hover .barrel > path:first-child { stroke:#fff }
+  .route.hover .pop { transform:scale(1.14) } .route.hover .barrel > path:first-child { stroke:#fff }
   .route.chosen .pop { animation:hop .8s ease-in-out infinite alternate }
   @keyframes hop { from { transform:scale(1) } to { transform:scale(1.16) } }
   .wanted-ring { animation:ring 1.4s ease-out infinite }
@@ -118,7 +121,7 @@
   .pc svg { width:62%; height:auto; background:none; border:0; border-radius:0 }
   .pc b { position:absolute; left:7px; top:5px; z-index:1; font-size:11px; line-height:1; text-transform:capitalize; color:var(--t,#fff) }
   .pc i { position:absolute; right:7px; bottom:5px; z-index:1; font-size:11px; font-style:normal; font-weight:800; color:var(--t,#fff) }
-  button.pc:disabled { opacity:.55 } button.pc:not(:disabled):hover { transform:translateY(-6px) }
+  button.pc:disabled { opacity:.55 } @media (hover:hover) { button.pc:not(:disabled):hover { transform:translateY(-6px) } }   /* not on touch screens, where the last thing touched would stay up */
   .pc.back { background:#fbf8f0 } .pc.back .face { background:repeating-linear-gradient(45deg,#24406b 0 6px,#2f528a 6px 12px); font-size:30px; color:var(--accent) }
   .pc.back { box-shadow:2px 2px 0 #d8d3c4, 4px 4px 0 #bdb7a6, 6px 7px 8px #0008 }
   .bank { display:flex; gap:5px; justify-content:center }
@@ -203,6 +206,7 @@
   @media (max-width:900px) {
     .players { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 10px }
     .player { padding:8px }
+    .player.active { padding:6px 7px 7px }   /* its wider border takes the rest, so no card changes size when the turn passes */
     .player .stats { grid-template-columns:repeat(2,1fr) }
   }
   #error { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#8d2a2a; padding:8px 14px; border-radius:8px }
@@ -381,6 +385,7 @@ const saveSettings = () => store.set("oiltofly-settings", JSON.stringify(setting
 // ---------------- Hebrew. English text is the key; anything missing stays in English.
 const HE = {
   "You cannot take both lanes of a double route.":"אי אפשר לתפוס את שני הנתיבים של נתיב כפול.", "You cannot take both lanes of a double route":"אי אפשר לתפוס את שני הנתיבים של נתיב כפול",
+  "This lane is open to the other players. You already have the other one.":"הנתיב הזה פתוח לשאר השחקנים. הנתיב השני כבר שלך.",
   "Double route: with fewer than 4 players only one lane can be used.":"נתיב כפול: עם פחות מ-4 שחקנים אפשר להשתמש רק באחד משני הנתיבים.",
   "Double route: with fewer than 4 players only one lane can be used":"נתיב כפול: עם פחות מ-4 שחקנים אפשר להשתמש רק באחד משני הנתיבים",
   "Layout":"פריסה", "Reset layout":"איפוס הפריסה", "Drag to resize":"גררו כדי לשנות גודל", "Drag to move":"גררו כדי להזיז", "Move up":"הזזה למעלה", "Move down":"הזזה למטה",
@@ -771,12 +776,46 @@ let seenCurrent = null, screen = "home", seenMove = null, seenTurn = false, seen
 const choice = { map:"world", length:"normal" };
 function el(tag, props = {}, ...kids) {
   const node = tag.startsWith("svg:") ? document.createElementNS("http://www.w3.org/2000/svg", tag.slice(4)) : document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k.startsWith("on")) node[k] = v;
-    else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
-  }
+  for (const [k, v] of Object.entries(props)) give(node, k, v);
   node.append(...kids.flat().filter(k => k !== null && k !== false && k !== undefined));
+  node.made = props;   // for patch()
   return node;
+}
+function give(node, k, v) {
+  if (k === "key" || k === "same") return;   // notes for patch(), not attributes
+  if (k.startsWith("on")) node[k] = v ?? null;
+  else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
+  else node.removeAttribute(k);
+}
+// Makes what is on the screen (was) equal to a freshly built copy of it (now), touching only what differs. So a move
+// changes its own numbers, cards or route, and nothing else blinks, jumps, loses its scroll or starts its animation over.
+// It compares what the two were made with, so what the page changed since (zoom, glow, hover, sizes) stays as it is.
+// Give a node a key when the ones beside it are alike and can come, go or change places (cards, moves, tickets), and
+// "same" when it can be left alone, children and all, as long as that stays the same.
+const kin = n => n.nodeType === 1 ? `${n.nodeName} ${(n.made.class || "").split(" ")[0]} ${n.made.key ?? ""}` : "text";
+function patch(was, now) {
+  if (was.nodeType !== 1) { if (was.data !== now.data) was.data = now.data; return; }
+  const old = was.made, made = now.made;
+  if (made.same !== undefined && made.same === old.same) return;
+  for (const k of new Set([...Object.keys(old), ...Object.keys(made)]))
+    if (k.startsWith("on") || old[k] !== made[k]) give(was, k, made[k]);
+  was.made = made;
+  if (was.nodeName === "INPUT") {   // what the player typed or ticked lives apart from the attributes
+    if (made.type === "checkbox") was.checked = !!made.checked;
+    else if (was.value !== String(made.value ?? "")) was.value = made.value ?? "";
+  }
+  const spare = new Map();
+  for (const n of was.childNodes) spare.has(kin(n)) ? spare.get(kin(n)).push(n) : spare.set(kin(n), [n]);
+  const pairs = [...now.childNodes].map(n => [spare.get(kin(n))?.shift(), n]);
+  for (const list of spare.values()) for (const n of list) n.remove();
+  let at = was.firstChild;
+  for (const [have, want] of pairs) {
+    if (have) patch(have, want);
+    const node = have || want;
+    if (node === at) at = at.nextSibling;
+    else if (at && node === at.nextSibling) at = node.nextSibling;   // the one before it goes further on: it moves there in its turn
+    else was.insertBefore(node, at);
+  }
 }
 const box = (title, ...kids) => el("section", {class:"box"}, el("h2", {}, title), ...kids);
 const fail = e => { const n = document.getElementById("error"); n.textContent = t(e.message); clearTimeout(fail.t); fail.t = setTimeout(()=>n.textContent="", 3500); };
@@ -813,7 +852,7 @@ function handOfCards(hand) {
   const spread = Math.min(5, 40 / Math.max(cards.length, 1)), mid = (cards.length - 1) / 2;
   const nodes = cards.map((c, i) => {
     const at = before.indexOf(c); if (at >= 0) before.splice(at, 1);
-    return playingCard(c, "div", { class: at < 0 ? "new" : "",
+    return playingCard(c, "div", { key:`${c} ${i - cards.indexOf(c)}`, class: at < 0 ? "new" : "",
       style:`--overlap:${overlap}px;--r:${(i - mid) * spread}deg;--y:${(Math.abs(i - mid) / Math.max(mid, 1)) ** 2 * Math.min(20, cards.length * 2)}px` });
   });
   seenHand = [...hand];
@@ -868,7 +907,7 @@ const CODES = Object.fromEntries(("Anchorage ANC,Reykjavik KEF,London LHR,Moscow
 function flightTicket(t, {tag = "div", extra = null, stamp = null, on = false} = {}) {
   const end = city => el("div", {}, el("div", {class:"code"}, CODES[city] ?? city.slice(0, 3).toUpperCase()),
     el("div", {class:"city"}, nm(city)), el("div", {class:"land"}, nm(map.countries[city] ?? "")));
-  return el(tag, {class:"ticket" + (on ? " on" : ""), "data-a":t.a, "data-b":t.b},
+  return el(tag, {class:"ticket" + (on ? " on" : ""), key:t.id, "data-a":t.a, "data-b":t.b},
     el("div", {class:"main"},
       el("div", {class:"band"}, el("span", {}, "OILTOFLY AIR"), el("span", {}, tr("FLIGHT No. {n}", {n:100 + t.id}))),
       el("div", {class:"way"}, end(t.a), el("div", {class:"plane"}, "\u2708"), end(t.b)),
@@ -1068,10 +1107,15 @@ function zoomButtons() {
     button("\u2922", t("Show whole map"), () => { const [W, H] = mapSize(); zoom = {cx:W / 2, cy:H / 2, k:1}; applyZoom(); }));
 }
 
-function zoomableMap(board) {
+// Everything drawMap() goes by. While it stays the same, a move leaves the map alone.
+const mapNow = board => JSON.stringify([game.id, game.map, board.owners, picked, me.id, game.players.map(colorOf),
+  board.me.tickets.concat(board.me.offer).map(t => t.id), settings]);
+function zoomableMap(board, shown) {
+  const same = mapNow(board);
+  if (shown?.made.same === same) return el("div", {class:"mapwrap", same});
   const svg = drawMap(board);
   if (mapHeight) svg.style.height = mapHeight + "px";   // keeps the page from jumping on redraw
-  const wrap = el("div", {class:"mapwrap"}, svg);
+  const wrap = el("div", {class:"mapwrap", same}, svg);
   wrap.addEventListener("wheel", e => {
     e.preventDefault();
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
@@ -1575,10 +1619,12 @@ function drum(x, y, color, mark, edge) {
 }
 
 // Barrel positions are worked out in advance (maps.json) so that no two ever touch.
-// The second lane of a double route stays closed when the first is taken, unless 4 or 5 people play.
+// With 2 or 3 players the second lane of a double route closes when the first is taken, and is drawn faded. With 4 or 5
+// it stays open, and looks open to everyone: also to the player who has the first lane, though only the others can take it.
 const DOUBLE_FROM = 4;
-const closedLane = (board, r) => r.twin !== undefined && board.owners[r.id] === undefined && board.owners[r.twin] !== undefined
-  && (game.players.length < DOUBLE_FROM || board.owners[r.twin] === me.id);
+const secondLane = (board, r) => r.twin !== undefined && board.owners[r.id] === undefined && board.owners[r.twin] !== undefined;
+const closedLane = (board, r) => secondLane(board, r) && game.players.length < DOUBLE_FROM;
+const besideMine = (board, r) => secondLane(board, r) && board.owners[r.twin] === me.id;
 // A route comes in parts that drawMap layers: its pipeline (on the ground, under every barrel), the barrels' shadows,
 // and its barrels (among all the others, nearer ones in front, which matters on the 3D map). Both the pipeline and the
 // barrels are clickable and light up together.
@@ -1587,7 +1633,7 @@ function drawRoute(r, board) {
   const shut = closedLane(board, r);
   const wild = r.color === "any";
   const {tilt} = look(), seen = ([x, y]) => [x, y * tilt];
-  const part = () => el("svg:g", {class:"route" + (chosen ? " chosen" : "") + (shut ? " shut" : ""), "data-id":r.id,
+  const part = () => el("svg:g", {class:"route" + (chosen ? " chosen" : "") + (shut ? " shut" : ""), key:r.id, "data-id":r.id,
       onclick:() => { picked = r.id; render(); }, onpointerenter:() => hoverRoute(r.id, true), onpointerleave:() => hoverRoute(r.id, false)},
     el("svg:title", {}, t(r.length > 1 ? "{a} – {b}: {n} barrels, {color}" : "{a} – {b}: 1 barrel, {color}", {a:nm(r.a), b:nm(r.b), n:r.length, color:t(wild ? "any one color" : r.color)})));
   const color = taken ? seatColor(owner) : wild ? ANY_DRUM : FUEL[r.color];
@@ -1896,14 +1942,14 @@ const EMOTE_NAMES = {clap:"Clapping", gg:"Good game", shock:"Shocked", laugh:"La
 let chatDraft = "", seenEmotes = null, seenRematch = null;
 function chatBox() {
   const list = el("div", {class:"chat", tabindex:0}, game.chat.length
-    ? game.chat.map(m => el("p", {}, el("span", {class:"dot", style:`background:${seatColor(m.player_id)}`}), el("b", {}, nameOf(m.player_id) + ": "), m.text))
+    ? game.chat.map(m => el("p", {key:m.id}, el("span", {class:"dot", style:`background:${seatColor(m.player_id)}`}), el("b", {}, nameOf(m.player_id) + ": "), m.text))
     : el("p", {class:"muted"}, t("No messages yet.")));
   const line = el("input", {id:"chatline", maxlength:200, placeholder:t("Say something…"), "aria-label":t("Chat"), value:chatDraft,
     oninput:e => { chatDraft = e.target.value; }});
   const write = me.premium ? [
     el("div", {class:"row emotes"}, Object.entries(EMOTES).map(([key, mark]) => el("button", {type:"button", title:t(EMOTE_NAMES[key]),
       "aria-label":t(EMOTE_NAMES[key]), onclick:act(() => api(`/games/${game.id}/emote`, {emote:key}))}, mark))),
-    el("form", {class:"row", onsubmit:e => { e.preventDefault(); const text = line.value.trim(); if (!text) return;
+    el("form", {class:"row", onsubmit:e => { e.preventDefault(); const text = chatDraft.trim(); if (!text) return;
       chatDraft = ""; act(() => api(`/games/${game.id}/chat`, {text}))(); }}, line, el("button", {class:"primary"}, t("Send")))]
     : el("p", {class:"muted locked"}, t("⭐ Writing in the chat and emotes are Premium."), el("button", {onclick:openPremium}, t("Get Premium")));
   return box(t("Chat"), list, write);
@@ -1948,11 +1994,12 @@ function render() {
   announce();
   const mine = board.current_player_id === me.id, offer = board.me.offer;
   const canAct = mine && !offer.length, mustDraw = board.drawn > 0;
+  const ending = board.final_round ? t(" (final round)") : "", longest = "Your turn: draw, claim a route, or take tickets";
   const status = board.phase === "finished"
       ? (game.winner_id ? t("{name} wins!", {name:nameOf(game.winner_id)}) : t("It's a tie!"))
     : board.phase === "setup" ? t(offer.length ? "Choose your destination tickets" : "Waiting for others to choose tickets")
-    : t(mine ? (offer.length ? "Choose your new tickets" : mustDraw ? "Draw your second card" : "Your turn: draw, claim a route, or take tickets")
-            : "Watch the map while others play") + (board.final_round ? t(" (final round)") : "");
+    : t(mine ? (offer.length ? "Choose your new tickets" : mustDraw ? "Draw your second card" : longest)
+            : "Watch the map while others play") + ending;
 
   const stat = (name, value, label, title) => el("div", {class:"stat", title}, icon(name), el("b", {}, String(value)), el("small", {}, t(label)));
   const current = game.players.find(p => p.player_id === board.current_player_id);
@@ -1963,7 +2010,8 @@ function render() {
   // Whose turn it is: a thin strip along the bottom edge of the map, in their colour (the winner's at the end).
   const lead = finished ? playerOf(game.winner_id) : current;
   const mapbar = el("div", {class:"mapbar", style:lead ? colorStyle(colorOf(lead)) : null},
-    el("h2", {}, headline), el("p", {id:"status"}, status),
+    el("h2", {}, headline), el("p", {id:"status"}, el("span", {}, status),
+      board.phase === "play" ? el("span", {class:"room", "aria-hidden":"true"}, t(longest) + ending) : null),
     board.can_pass ? el("button", {onclick:() => move({type:"pass"})}, t("Pass")) : null,
     finished ? [el("button", {class:"primary", onclick:openResults}, "\ud83c\udfc6 " + t("Results")), rematchButton()] : presenceNotes());
   const turnbar = el("section", {class:"turnbar"},
@@ -1976,7 +2024,7 @@ function render() {
       const tools = human && p.status !== "kicked" ? el("div", {class:"tools"},
         el("button", {class:"mini", title:t("Send a message"), "aria-label":t("Send a message"), onclick:() => openMessages(p.username)}, "✉"),
         host && game.status === "active" ? el("button", {class:"mini", title:t("Remove from the game"), "aria-label":t("Remove from the game"), onclick:() => kickPlayer(p)}, "✕") : null) : null;
-      return el("article", {class:"player" + (active ? " active" : ""), style:colorStyle(colorOf(p)), "data-pid":p.player_id, "aria-current":active ? "true" : null},
+      return el("article", {class:"player" + (active ? " active" : ""), key:p.player_id, style:colorStyle(colorOf(p)), "data-pid":p.player_id, "aria-current":active ? "true" : null},
         active ? el("span", {class:"badge"}, t("PLAYING NOW")) : won ? el("span", {class:"badge"}, "🏆 " + t("WINNER")) : null,
         el("div", {class:"head"}, el("div", {class:"avatar"}, face(p)),
           el("div", {}, el("div", {class:"name"}, displayName(p) + (p.player_id === me.id ? t(" (you)") : "")),
@@ -1990,11 +2038,10 @@ function render() {
 
   if (offer.length) {
     const need = board.phase === "setup" ? 2 : 1;
-    const choose = box(tr("Keep at least {n}", {n:need}), offer.map(t => flightTicket(t, {tag:"label", on:kept.has(t.id),
+    const choose = el("section", {class:"box offer", key:"offer"}, el("h2", {}, tr("Keep at least {n}", {n:need})), offer.map(t => flightTicket(t, {tag:"label", on:kept.has(t.id),
         extra:el("input", {type:"checkbox", checked:kept.has(t.id), "aria-label":tr("Keep {a} to {b}", {a:nm(t.a), b:nm(t.b)}),
           onchange:e => { e.target.checked ? kept.add(t.id) : kept.delete(t.id); render(); }})})),
       el("button", {class:"primary", disabled:kept.size < need, onclick:() => move({type:"keep_tickets", tickets:[...kept]})}, tr("Keep selected")));
-    choose.classList.add("offer");
     slots.tickets.push(choose);
   }
 
@@ -2006,7 +2053,8 @@ function render() {
     slots.route.push(el("section", {class:"box"}, el("div", {class:"box-head"}, el("h2", {}, t("Selected route")),
         el("button", {onclick:() => { picked = null; render(); }}, t("Close"))), el("p", {},t(r.length > 1 ? "{a} – {b}: {n} barrels, {color}" : "{a} – {b}: 1 barrel, {color}", {a:nm(r.a), b:nm(r.b), n:r.length, color:t(r.color === "any" ? "any one color" : r.color)})),
       owner !== undefined ? el("p", {}, t("Taken by {name}", {name:nameOf(owner)}))
-      : closedLane(board, r) ? el("p", {class:"muted"}, t(board.owners[r.twin] === me.id ? "You cannot take both lanes of a double route." : "Double route: with fewer than 4 players only one lane can be used."))
+      : closedLane(board, r) ? el("p", {class:"muted"}, t(besideMine(board, r) ? "You cannot take both lanes of a double route." : "Double route: with fewer than 4 players only one lane can be used."))
+      : besideMine(board, r) ? el("p", {class:"muted"}, t("This lane is open to the other players. You already have the other one."))
       : !canAct || mustDraw ? el("p", {class:"muted"}, t("You can claim at the start of your turn."))
       : board.stats[me.id].planes < r.length ? el("p", {class:"muted"}, t("Not enough planes."))
       : choices.length ? el("div", {class:"row"}, choices.map(c => el("button", {class:"claim " + c, onclick:() => move({type:"claim", route:r.id, color:c})}, t("Claim with {color}", {color:t(c)}))))
@@ -2031,15 +2079,11 @@ function render() {
     slots.tickets.push(box(tr("Your tickets"), tickets.map(t => flightTicket(t, {stamp:t.done ? "ARRIVED" : "MISSED"}))));
   }
   const log = el("div", {class:"log", tabindex:0}, game.log.length
-    ? game.log.map(l => el("p", {class:"muted"}, el("span", {class:"dot", style:`background:${seatColor(l.player_id)}`}), `${nameOf(l.player_id)} ${sayMove(l.description)}`))
+    ? game.log.map(l => el("p", {class:"muted", key:l.move_number}, el("span", {class:"dot", style:`background:${seatColor(l.player_id)}`}), `${nameOf(l.player_id)} ${sayMove(l.description)}`))
     : el("p", {class:"muted"}, t("No moves yet.")));
   slots.log.push(box(t("Recent moves"), log));
-  const logTop = document.querySelector(".log")?.scrollTop ?? 0;
-  // On a big screen the right-hand column (tickets and card bank) scrolls by itself. It keeps its place through the
-  // redraw that comes with every move, instead of jumping back up to the tickets; only tickets newly offered to choose
-  // from are brought into view.
-  const before = document.querySelector(`.game[data-game="${game.id}"]`);
-  const columnTop = before?.querySelector(":scope > .col.top")?.scrollTop ?? 0, offerWas = !!before?.querySelector(".offer");
+  const before = document.querySelector(`.game[data-game="${game.id}"]`), offerWas = !!before?.querySelector(".offer");
+  const chatWas = before?.querySelector(".chat"), chatDown = !chatWas || chatWas.scrollHeight - chatWas.scrollTop - chatWas.clientHeight < 8;
 
   const slot = (name, ...kids) => kids.length ? el("div", {class:`o-${name}`, "data-slot":name}, kids) : null;
   const help = [el("div", {}, el("p", {class:"muted"}, t("Zoom with the mouse wheel or by pinching, and drag to move. Each barrel = 1 fuel card of that color; barrels marked ? take any one color. Click a route to claim it.")),
@@ -2052,27 +2096,26 @@ function render() {
   const unplaced = Object.keys(side).filter(n => !placed.includes(n));   // panels newer than the saved layout: chat goes below
   const top = [...layout.top.filter(n => n in side), ...unplaced.filter(n => n !== "chat")];
   const bottom = [...layout.bottom.filter(n => n in side && !layout.top.includes(n)), ...unplaced.filter(n => n === "chat")];
-  const typing = document.activeElement?.id === "chatline" ? document.activeElement.selectionStart : null;
   // A panel the player can move: with arrows on a phone (--at is its place under the map), and on a big screen with its
   // dots, except the hand, which stays under the map there.
   const panel = (name, ...kids) => el("div", {class:`o-${name} movable`, "data-slot":name, style:`--at:${phoneAt(name)}`},
     kids, moveArrows(), name === "hand" ? null : grip());
   const fill = names => names.map(n => side[n].length ? panel(n, ...side[n]) : null);
-  main.replaceChildren(el("div", {class:"game", "data-game":game.id}, turnbar,
-    el("div", {class:"left"}, slot("map", zoomableMap(board), mapbar, zoomButtons()), splitter("h"), panel("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand)))),
+  const table = el("div", {class:"game", "data-game":game.id}, turnbar,
+    el("div", {class:"left"}, slot("map", zoomableMap(board, before?.querySelector(".mapwrap")), mapbar, zoomButtons()), splitter("h"), panel("hand", box(t("Your hand ({n})", {n:board.me.hand.length}), handOfCards(board.me.hand)))),
     splitter("v"),
     el("div", {class:"col top"}, slot("route", ...slots.route), fill(top)),
-    el("div", {class:"col bottom"}, fill(bottom))));
+    el("div", {class:"col bottom"}, fill(bottom)));
+  // Only what changed: the game goes on in place, and the page, the panels, the chat line and the map stay as they are.
+  if (before) patch(before, table); else main.replaceChildren(table);
   placePanels();
   applyLayout();
   applyZoom();
-  log.scrollTop = logTop;
+  // On a big screen the right-hand column scrolls by itself: tickets newly offered to choose from are brought into view.
   const column = document.querySelector(".game > .col.top"), offerBox = column?.querySelector(".offer");
-  if (column) column.scrollTop = columnTop;
   if (column && offerBox && !offerWas) column.scrollTop += offerBox.getBoundingClientRect().top - column.getBoundingClientRect().top - 8;
   const chat = document.querySelector(".chat");
-  if (chat) chat.scrollTop = chat.scrollHeight;
-  if (typing !== null) { const line = document.getElementById("chatline"); line?.focus(); line?.setSelectionRange(typing, typing); }
+  if (chat && chatDown) chat.scrollTop = chat.scrollHeight;   // unless the player scrolled up to read
   popEmotes();
   if (seenRematch !== null && game.rematch_id && game.rematch_id !== seenRematch) {
     toast(t("A rematch is waiting for you!"), "\ud83d\udd01");

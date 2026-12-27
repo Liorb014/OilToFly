@@ -438,7 +438,8 @@ def drive(con, game_id, at):
 
 @app.get("/")
 def index():
-    return FileResponse(Path(__file__).parent / "static" / "index.html")
+    # no-cache: a browser asks each time whether the page changed, so a fix reaches everyone the next time they open it
+    return FileResponse(Path(__file__).parent / "static" / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 # ---- The page players see while a sleeping server wakes up, and the service worker that shows it (see loading/) ----

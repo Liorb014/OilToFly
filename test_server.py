@@ -579,6 +579,12 @@ def test_double_route_lanes_depend_on_the_number_of_players():
                 game.route_cost(state, 2, other["id"], "wild")
 
 
+def test_the_page_knows_from_how_many_players_both_lanes_are_open_and_is_never_an_old_copy():
+    r = client.get("/")
+    assert f"const DOUBLE_FROM = {game.DOUBLE_FROM};" in r.text
+    assert r.headers["cache-control"] == "no-cache"
+
+
 # ---------------- bots, leaving, rematch
 import base64
 import json

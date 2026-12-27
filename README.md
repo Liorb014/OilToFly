@@ -32,12 +32,14 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
 - Points are secret: during the game each player sees only their own score, and nobody is told when someone
   else completes a ticket. Everyone's points are shown at the end.
 - Ties: most completed tickets, then the longest path (its length, even when nobody tied gets the bonus); still equal means a draw.
-- Double routes: with 4-5 players both lanes can be used (by different players); with 2-3 players only one lane, and nobody takes both. Routes are straight lines like in Ticket to Ride and never cross; they only meet at cities. Every city has 2-6 neighbours (usually 3-4), about 3 in 10 links are double, and every continent has several ways out.
+- Double routes: with 4-5 players both lanes can be used (by different players); with 2-3 players only one lane, and nobody takes both. A lane that nobody can take any more is drawn faded, which only happens with 2-3 players. Routes are straight lines like in Ticket to Ride and never cross; they only meet at cities. Every city has 2-6 neighbours (usually 3-4), about 3 in 10 links are double, and every continent has several ways out.
 - On the map, each oil barrel on a route is one fuel card (and one plane) needed to claim it.
 - Game screen: the players on top, then the map and your tickets/card bank; your hand starts level with the moves log below (the page scrolls if needed). Drag the bars to resize and the dots to move panels between the two right-hand columns (saved per browser).
   On a phone the panels under the map (tickets, card bank, hand, chat, moves, help) are one list: the ▲ ▼ arrows
   inside each panel, along the side where its text starts, move it up or down (also saved per browser).
 - Your tickets list always shows the unfinished tickets first.
+- A move changes only what it touches on the screen (`patch` in `static/index.html`): the map, the scrolled panels and
+  a message being typed stay as they are.
 - Whose turn it is shows on a thin strip along the bottom edge of the map, in that player's colour, with the Pass button
   when passing is allowed. When the map is taller than the screen the strip stays in sight at the bottom of the screen.
 - Maps look like a real atlas: real coastlines and country borders (gently stretched so the cities have room), soft country colours, blue sea with shallow water along the coasts. The routes are straight and clean on top: thick lines with a dark edge and big barrels, in strong fuel colours, and a dashed flight line down the middle while a route is free. A bought route is clearly taken: wider and solid, in its owner's colour, inside a white outline, with a big plane on each barrel. Names, barrels and lines keep clear gaps (checked by the tests). Other map colours can be picked in Settings.
