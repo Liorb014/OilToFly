@@ -106,6 +106,8 @@
   .route.hover .pop { transform:scale(1.14) } .route.hover .barrel > path:first-child { stroke:#fff }
   .route.chosen .pop { animation:hop .8s ease-in-out infinite alternate }
   @keyframes hop { from { transform:scale(1) } to { transform:scale(1.16) } }
+  /* on phones the barrels stand still: a chosen route's are a little bigger, beside its white and orange outline */
+  @media (hover:none), (max-width:900px) { .route .pop { transition:none } .route.chosen .pop { animation:none; transform:scale(1.12) } }
   .wanted-ring { animation:ring 1.4s ease-out infinite }
   @keyframes ring { from { transform:scale(1); opacity:1 } to { transform:scale(1.3); opacity:.15 } }
   .city text { font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif }
@@ -1101,13 +1103,22 @@ function slideMap() {
     sliding = 0;
     const svg = mapSvg();
     if (!svg || !drawn) return;
-    const {units} = mapView(svg);
-    svg.style.transform = `translate(${(drawn.cx - zoom.cx) / units}px, ${(drawn.cy - zoom.cy) / units}px) scale(${drawn.units / units})`;
+    const {x, y, scale} = slideBy(svg);
+    svg.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
   });
 }
+// How far the picture is from where it was drawn, in screen pixels: whole ones while its size stays the same, or the
+// barrels' thin lines would shimmer on the way, and change a little once more when the map is drawn again.
+function slideBy(svg) {
+  const {units} = mapView(svg), scale = drawn.units / units, x = (drawn.cx - zoom.cx) / units, y = (drawn.cy - zoom.cy) / units;
+  const dots = devicePixelRatio || 1, whole = v => Math.abs(scale - 1) < 1e-9 ? Math.round(v * dots) / dots : v;
+  return {x:whole(x), y:whole(y), scale, units};
+}
 function settleMap() {
-  if (touches.size || gliding) settling = setTimeout(settleMap, 140);   // still moving
-  else applyZoom();
+  const svg = mapSvg();
+  if (touches.size || gliding) { settling = setTimeout(settleMap, 140); return; }   // still moving
+  if (svg && drawn) { const {x, y, units} = slideBy(svg); zoom.cx = drawn.cx - x * units; zoom.cy = drawn.cy - y * units; }
+  applyZoom();
 }
 // The zoom buttons: a short, smooth move to the new place. Pressing again on the way goes on from where it was heading.
 let heading = null;
@@ -1685,7 +1696,7 @@ function drawRoute(r, board) {
   const wild = r.color === "any";
   const {tilt} = look(), seen = ([x, y]) => [x, y * tilt];
   const part = () => el("svg:g", {class:"route" + (chosen ? " chosen" : "") + (shut ? " shut" : ""), key:r.id, "data-id":r.id,
-      onclick:() => { picked = r.id; render(); }, onpointerenter:() => hoverRoute(r.id, true), onpointerleave:() => hoverRoute(r.id, false)},
+      onclick:() => { picked = r.id; render(); }, onpointerenter:e => { if (e.pointerType !== "touch") hoverRoute(r.id, true); }, onpointerleave:() => hoverRoute(r.id, false)},
     el("svg:title", {}, t(r.length > 1 ? "{a} – {b}: {n} barrels, {color}" : "{a} – {b}: 1 barrel, {color}", {a:nm(r.a), b:nm(r.b), n:r.length, color:t(wild ? "any one color" : r.color)})));
   const color = taken ? seatColor(owner) : wild ? ANY_DRUM : FUEL[r.color];
   const mark = taken ? "✈" : wild ? "?" : null;
