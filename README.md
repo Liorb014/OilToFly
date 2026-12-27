@@ -38,6 +38,8 @@ To put the game online see **[DEPLOY.md](DEPLOY.md)** (Docker Compose).
   On a phone the panels under the map (tickets, card bank, hand, chat, moves, help) are one list: the ▲ ▼ arrows
   inside each panel, along the side where its text starts, move it up or down (also saved per browser).
 - Your tickets list always shows the unfinished tickets first.
+- Zooming and dragging slide and stretch the map as it was last drawn, and it is drawn again, sharp, a moment after they
+  stop (`slideMap`), so they stay smooth on phones.
 - A move changes only what it touches on the screen (`patch` in `static/index.html`): the map, the scrolled panels and
   a message being typed stay as they are.
 - Whose turn it is shows on a thin strip along the bottom edge of the map, in that player's colour, with the Pass button

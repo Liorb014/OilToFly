@@ -78,10 +78,12 @@
   }
   svg { width:100%; height:auto; background:#0b1524; border-radius:10px; border:1px solid var(--line) }
   /* zoomable map */
-  .mapwrap { position:relative; margin-bottom:12px; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+  .mapwrap { position:relative; margin-bottom:12px; border:3px solid #24180c; border-radius:14px; overflow:hidden; overflow:clip; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
   .mapwrap:active { cursor:grabbing }
-  .mapwrap > svg { display:block; background:#4d93b8; border:3px solid #24180c; border-radius:14px }
-  .o-map .mapwrap > svg { border-bottom:0; border-radius:14px 14px 0 0 }   /* the strip below closes the frame */
+  /* visible: what lies just outside the frame is there when the map slides or shrinks (see slideMap) */
+  .mapwrap > svg { display:block; background:#4d93b8; border:0; border-radius:0; overflow:visible; will-change:transform }
+  .mapwrap text { text-rendering:geometricPrecision }   /* names grow with the map, instead of being set anew at every zoom */
+  .o-map .mapwrap { border-bottom:0; border-radius:14px 14px 0 0 }   /* the strip below closes the frame */
   /* Whose turn it is: a thin strip along the map's bottom edge, in the colour of the player whose turn it is (the
      winner's at the end). It closes the map's frame, like the front edge of a board. */
   .mapbar { --p:var(--accent); display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:2px 12px;
@@ -1067,30 +1069,77 @@ function applyZoom() {
   else { svg.style.height = ""; mapHeight = svg.clientHeight; }   // desktop: the map fills the space the layout gives it
   const key = `${game.id}:${game.map}:${look().tilt}`;
   if (zoomFor !== key) {   // new map (or 3D turned on or off): phones start closer so the pieces are readable
-    zoomFor = key;
+    zoomFor = key; stopGlide();
     const fit = Math.min(svg.clientWidth / W, svg.clientHeight / H);   // screen pixels per map unit
     zoom = {cx:W / 2, cy:H / 2, k:phone ? Math.min(Math.max(1, .55 / fit), MAX_ZOOM) : 1};
   }
+  holdMap();
   const {units, width:vw, height:vh} = mapView(svg), w = vw * units, h = vh * units;
-  // Like an island on an open sea: drag anywhere, but the middle of the screen always stays over the board.
-  zoom.cx = Math.min(Math.max(zoom.cx, 0), W);
-  zoom.cy = Math.min(Math.max(zoom.cy, 0), H);
-  svg.setAttribute("viewBox", `${zoom.cx - w / 2} ${zoom.cy - h / 2} ${w} ${h}`);
+  const view = `${zoom.cx - w / 2} ${zoom.cy - h / 2} ${w} ${h}`;
+  if (svg.getAttribute("viewBox") !== view) svg.setAttribute("viewBox", view);   // setting even the same one makes the browser draw the whole map again
   svg.style.setProperty("--px", units.toFixed(3));   // map units per screen pixel, for things that keep their screen size
+  cancelAnimationFrame(sliding); clearTimeout(settling); sliding = 0;
+  svg.style.transform = "";
+  drawn = {cx:zoom.cx, cy:zoom.cy, units};
 }
+// Like an island on an open sea: drag anywhere, but the middle of the screen always stays over the board.
+function holdMap() {
+  const [W, H] = mapSize();
+  zoom.cx = clamp(zoom.cx, 0, W);
+  zoom.cy = clamp(zoom.cy, 0, H);
+}
+
+// While fingers, the wheel or the buttons move the map, the browser only slides and stretches the picture it already
+// has, at most once a frame, which is smooth on any phone. A moment after they stop the map is drawn again, sharp.
+// (Drawing it for every step of a pinch, with all its barrels and names, made the zoom stutter.)
+let drawn = null, sliding = 0, settling = 0, gliding = 0;   // drawn: the place and scale the map was last drawn at
+function slideMap() {
+  holdMap();
+  clearTimeout(settling);
+  settling = setTimeout(settleMap, 140);
+  if (!sliding) sliding = requestAnimationFrame(() => {
+    sliding = 0;
+    const svg = mapSvg();
+    if (!svg || !drawn) return;
+    const {units} = mapView(svg);
+    svg.style.transform = `translate(${(drawn.cx - zoom.cx) / units}px, ${(drawn.cy - zoom.cy) / units}px) scale(${drawn.units / units})`;
+  });
+}
+function settleMap() {
+  if (touches.size || gliding) settling = setTimeout(settleMap, 140);   // still moving
+  else applyZoom();
+}
+// The zoom buttons: a short, smooth move to the new place. Pressing again on the way goes on from where it was heading.
+let heading = null;
+function glideTo(next) {
+  if (!mapSvg()) return;
+  const from = {...zoom}, start = performance.now();
+  heading = {cx:next.cx, cy:next.cy, k:clamp(next.k, MIN_ZOOM, MAX_ZOOM)};
+  stopGlide(heading);
+  if (!settings.animations) { zoom = {...heading}; heading = null; return applyZoom(); }
+  const step = now => {
+    const done = Math.min(1, Math.max(0, now - start) / 200), part = 1 - (1 - done) ** 2;
+    zoom = {cx:from.cx + (heading.cx - from.cx) * part, cy:from.cy + (heading.cy - from.cy) * part, k:from.k * (heading.k / from.k) ** part};
+    gliding = done < 1 ? requestAnimationFrame(step) : 0;
+    if (!gliding) heading = null;
+    slideMap();
+  };
+  gliding = requestAnimationFrame(step);
+}
+function stopGlide(next = null) { cancelAnimationFrame(gliding); gliding = 0; heading = next; }
+const zoomBy = factor => { const now = heading || zoom; glideTo({...now, k:now.k * factor}); };
 
 // Zoom by factor, keeping the point under (clientX, clientY) where it is.
 function zoomAt(factor, clientX, clientY) {
   const svg = mapSvg();
   if (!svg) return;
-  const box = svg.getBoundingClientRect(), before = mapView(svg).units;
-  const dx = clientX === undefined ? 0 : clientX - box.left - box.width / 2;
-  const dy = clientY === undefined ? 0 : clientY - box.top - box.height / 2;
-  zoom.k = Math.min(Math.max(zoom.k * factor, MIN_ZOOM), MAX_ZOOM);
+  const wrap = svg.parentElement, box = wrap.getBoundingClientRect(), {units:before, width, height} = mapView(svg);
+  const dx = clientX - box.left - wrap.clientLeft - width / 2, dy = clientY - box.top - wrap.clientTop - height / 2;
+  zoom.k = clamp(zoom.k * factor, MIN_ZOOM, MAX_ZOOM);
   const after = mapView(svg).units;
   zoom.cx += dx * (before - after);
   zoom.cy += dy * (before - after);
-  applyZoom();
+  slideMap();
 }
 addEventListener("resize", () => { if (game?.board) { applyLayout(); applyZoom(); } });
 
@@ -1103,8 +1152,8 @@ const pinch = () => {
 function zoomButtons() {
   const button = (label, name, fn) => el("button", {type:"button", "aria-label":name, title:name, onclick:fn}, label);
   return el("div", {class:"zoombar"},
-    button("+", t("Zoom in"), () => zoomAt(1.4)), button("\u2212", t("Zoom out"), () => zoomAt(1 / 1.4)),
-    button("\u2922", t("Show whole map"), () => { const [W, H] = mapSize(); zoom = {cx:W / 2, cy:H / 2, k:1}; applyZoom(); }));
+    button("+", t("Zoom in"), () => zoomBy(1.4)), button("\u2212", t("Zoom out"), () => zoomBy(1 / 1.4)),
+    button("\u2922", t("Show whole map"), () => { const [W, H] = mapSize(); glideTo({cx:W / 2, cy:H / 2, k:1}); }));
 }
 
 // Everything drawMap() goes by. While it stays the same, a move leaves the map alone.
@@ -1118,11 +1167,13 @@ function zoomableMap(board, shown) {
   const wrap = el("div", {class:"mapwrap", same}, svg);
   wrap.addEventListener("wheel", e => {
     e.preventDefault();
+    stopGlide();
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
     zoomAt(Math.exp(-pixels * .0018), e.clientX, e.clientY);
   }, {passive:false});
   wrap.addEventListener("pointerdown", e => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    stopGlide();
     if (!touches.size) dragged = false;
     touches.set(e.pointerId, {x:e.clientX, y:e.clientY, startX:e.clientX, startY:e.clientY});
     lastTouch = touches.size === 2 ? pinch() : null;
@@ -1153,7 +1204,7 @@ function pan(dx, dy) {
   if (!svg) return;
   const {units} = mapView(svg);
   zoom.cx -= dx * units; zoom.cy -= dy * units;
-  applyZoom();
+  slideMap();
 }
 for (const type of ["pointerup", "pointercancel"])
   addEventListener(type, e => { touches.delete(e.pointerId); lastTouch = null; });
@@ -2107,13 +2158,21 @@ function render() {
     el("div", {class:"col top"}, slot("route", ...slots.route), fill(top)),
     el("div", {class:"col bottom"}, fill(bottom)));
   // Only what changed: the game goes on in place, and the page, the panels, the chat line and the map stay as they are.
+  const offered = !!before && offer.length > 0 && !offerWas;
+  if (offered) document.body.style.overflowAnchor = "none";   // else the browser keeps the panels below in place, and what opened above them goes unseen
   if (before) patch(before, table); else main.replaceChildren(table);
   placePanels();
   applyLayout();
   applyZoom();
-  // On a big screen the right-hand column scrolls by itself: tickets newly offered to choose from are brought into view.
+  // Tickets newly offered to choose from are brought into view: in the right-hand column on a big screen, which scrolls
+  // by itself, and on the page on a phone.
   const column = document.querySelector(".game > .col.top"), offerBox = column?.querySelector(".offer");
   if (column && offerBox && !offerWas) column.scrollTop += offerBox.getBoundingClientRect().top - column.getBoundingClientRect().top - 8;
+  if (offered) {
+    const {top} = offerBox.getBoundingClientRect();
+    if (innerWidth <= 900 && (top < 0 || top > innerHeight / 2)) scrollBy({top:top - 12, behavior:settings.animations ? "smooth" : "auto"});
+    requestAnimationFrame(() => document.body.style.overflowAnchor = "");
+  }
   const chat = document.querySelector(".chat");
   if (chat && chatDown) chat.scrollTop = chat.scrollHeight;   // unless the player scrolled up to read
   popEmotes();
